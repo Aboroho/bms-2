@@ -18,6 +18,12 @@
 - **Reason/impact:** It found invalid enum formatting and a missing opposite relation, which were fixed. This does not generate a client or prove migration compatibility.
 - **Approval:** Technical verification workaround; no owner approval required.
 
+## 2026-12-08 — Order discount allocation
+- **Area:** Order financial snapshots.
+- **Decision:** Allocate an order-level discount proportionally across line net amounts using integer cents and largest-remainder rounding, with stable line order breaking ties, so saved line totals sum exactly to the order total.
+- **Reason/impact:** The specifications require persisted after-discount line amounts and exact totals but do not define the allocation algorithm. This deterministic method avoids floating-point drift; owner review is required before production financial reporting.
+- **Approval:** Implementation interpretation; owner review pending.
+
 ## 2026-12-08 — Purchase receiving cost visibility
 - **Area:** Purchase receiving authorization.
 - **Decision:** Require both `purchases.receive` and `costs.view` to post a receipt because actual unit cost is mandatory, mutable cost data and the UI must display it for review. Responses continue to redact all cost values for users without `costs.view`.

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ClipboardList, LayoutDashboard, LogOut, Menu, Package, ShoppingBag, Truck, Users, Warehouse, X } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, LogOut, Menu, Package, ShoppingBag, Truck, UserRound, Users, Warehouse, X } from 'lucide-react';
 import { apiFetch } from '@/frontend/lib/api-client';
 
 type User = { name: string; role: { name: string }; permissions: string[]; assignedStores: { id: string; name: string; isPrimary: boolean }[] };
@@ -15,6 +15,8 @@ const links = [
   { label: 'Transfers', href: '/transfers', icon: Truck, permission: 'transfers.view' },
   { label: 'Purchases', href: '/purchases', icon: ClipboardList, permission: 'purchases.view' },
   { label: 'Suppliers', href: '/suppliers', icon: Users, permission: 'suppliers.view' },
+  { label: 'Customers', href: '/customers', icon: UserRound, permission: 'customers.view' },
+  { label: 'Orders', href: '/orders', icon: ShoppingBag, permission: 'orders.view' },
   { section: 'System' },
 ] as const;
 

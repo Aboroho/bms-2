@@ -84,7 +84,7 @@ export async function POST(request: Request, { params }: Params) {
       }
       const batchNumber = await tx.receivingBatch.count({ where: { purchaseId: purchase.id } }) + 1;
       const batch = await tx.receivingBatch.create({ data: { purchaseId: purchase.id, batchNumber, storeId: store.id, receivedAt, note: input.note ?? null } });
-      const responseLines: Array<Record<string, unknown>> = [];
+      const responseLines: Array<{ variantId: string; sku: string; quantityReceived: number; quantityOverReceived: number; actualUnitCost: string; averageCostBefore: string; averageCostAfter: string; onHand: number }> = [];
       for (const item of ordered) {
         const snapshot = costSnapshots.get(item.variant.id)!;
         const lineCost = new Decimal(item.actualUnitCost).mul(item.quantity).toFixed(2);
@@ -98,7 +98,7 @@ export async function POST(request: Request, { params }: Params) {
       const freshLines = await tx.$queryRaw<Array<{ ordered_quantity: number; received_quantity: number }>>`SELECT ordered_quantity, received_quantity FROM purchase_lines WHERE purchase_id = ${purchase.id} ORDER BY variant_id FOR UPDATE`;
       const nextStatus = purchaseStatus(freshLines.map((line) => ({ ordered: line.ordered_quantity, received: line.received_quantity })));
       await tx.purchase.update({ where: { id: purchase.id }, data: { status: nextStatus, version: { increment: 1 } } });
-      const response = { receipt: { id: batch.publicId, purchaseId, batchNumber, receivingStoreId: store.publicId, receivedAt: input.receivedAt, lines: user.permissions.includes('costs.view') ? responseLines : responseLines.map((line) => { const safe = { ...line }; delete safe.actualUnitCost; delete safe.averageCostBefore; delete safe.averageCostAfter; return safe; }) }, purchaseStatus: nextStatus.toLowerCase() };
+      const response = { receipt: { id: batch.publicId, purchaseId, batchNumber, receivingStoreId: store.publicId, receivedAt: input.receivedAt, lines: user.permissions.includes('costs.view') ? responseLines : responseLines.map(({ variantId, sku, quantityReceived, quantityOverReceived, onHand }) => ({ variantId, sku, quantityReceived, quantityOverReceived, onHand })) }, purchaseStatus: nextStatus.toLowerCase() };
       await tx.activityLog.create({ data: { actorId: user.id, action: 'purchase.received', module: 'purchasing', referenceType: 'purchase', referenceId: purchaseId, reason: input.overReceivingReason ?? undefined, requestId, afterJson: { batchId: batch.publicId, batchNumber, receivedLineCount: ordered.length, purchaseStatus: nextStatus } } });
       await tx.idempotencyRecord.create({ data: { scope: retryScope!, key: idempotencyKey, requestHash: digest, responseJson: response, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) } });
       return { data: response, replay: false };

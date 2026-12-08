@@ -1,36 +1,33 @@
 # Implementation progress
 
 ## Current phase
-Phase 4 — Frontend foundation and first connected workflows (in progress; not production-ready).
+Phase 3 — Backend workflow foundation and Phase 4 connected screens (in progress; major business modules remain).
 
-## Delivered so far
-- **Foundation:** Next.js App Router, strict TypeScript, Tailwind, ESLint and Vitest; modular `src/app`, `src/frontend` and `src/backend` boundaries; same-origin `/api/v1` browser client; environment template and setup notes.
-- **Database draft:** Prisma 7 schema and a hand-authored initial MySQL/MariaDB migration for identity, roles, stores, catalog, inventory, suppliers, purchases/receipts, transfers, customers/orders, activity and idempotency; development seed for settings, permissions, administrator role/main store, and explicit administrator bootstrap.
-- **Access/API foundation:** hashed HttpOnly sessions and login/me/logout routes; permission/store context, same-origin checks, consistent API errors; catalog read/create, inventory read/adjustment, overview, supplier, purchase/receipt, transfer, store-option routes. Purchase/receipt and transfer workflows include transactional locking/idempotency patterns, audit entries and permission/store checks.
-- **Inventory and purchasing domain:** stock and transfer invariants, weighted-average-cost helper, purchase quantity/status/decimal-total helpers, with unit tests. Purchase receipt flow updates stock and cost snapshots; UI collects actual cost and flags permission requirements.
-- **UI:** responsive shell, sign-in, overview, product list/create, inventory and adjustment; supplier directory/create; purchase list/create/detail/receiving/cancellation; transfer list/create/detail/actions.
+## Delivered
+- **Foundation/access:** Next.js App Router, TypeScript, Tailwind, Vitest/ESLint, one same-origin API client, modular app/frontend/backend boundaries, hashed HttpOnly sessions, login/logout/me, permission/store context, CSRF-origin checks, and common JSON errors.
+- **Schema and migration draft:** Prisma schema and a manually maintained initial InnoDB/utf8mb4 migration covering identity, roles/stores, catalog, inventory/transfer, supplier/purchase/receiving, customers/phones/addresses, orders/lines/reservations/status history/revisions, warnings, activity and idempotency. Prisma Schema WASM validation passed; the migration has only been parser-checked, not applied or compared using Prisma Migrate against a database.
+- **Catalog/inventory:** product list/create, overview, inventory reads and locked/idempotent stock adjustment. Stock and transfer domain helpers/tests.
+- **Purchasing/transfers:** supplier create/list, purchase create/list/detail/receipt/cancel, weighted-average costing, and transfer create/list/detail/action flows, with transaction, authorization, audit and idempotency logic.
+- **Customers:** paginated list/create/match-phone/detail/edit/archive/restore/delete and address add/edit/default/remove API workflows; customer list/detail UI and phone helpers/tests.
+- **Orders:** server-side decimal discount/totals calculation; create/list/detail/options APIs; new-order, list and detail UI; in-store sale stock deduction; Pending-to-Confirmed reservation with row locks, stock shortage responses/authorized override warning; Pre-order move-to-Pending, hold/release, and cancellation with reservation release. Order totals use deterministic proportional largest-remainder allocation; see the pending owner review in `docs/additional-change.md`.
 
-## Architecture and business decisions
-- `src/frontend` calls `/api/v1` through the shared client. Route handlers handle transport validation/authorization; reusable stock, transfer and purchase rules live in domain modules. Prisma is used only by backend/API code.
-- One MariaDB/MySQL connection via Prisma's MariaDB adapter; no extra database, Redis or worker assumed.
-- Purchase receiving currently requires both `purchases.receive` and `costs.view` because staff must provide and verify actual unit cost. See `docs/additional-change.md`; owner review is needed before production role rollout.
-- Protected specifications `docs/master-prompt.md`, `docs/database.md`, `docs/ui.md` and `docs/api.md` have not been changed.
+## Architecture and decisions
+- Frontend uses `/api/v1` through the shared client only. Route handlers validate/authorize; stock, transfer, customer-phone and order-money rules are in domain modules. Database access stays in backend/API code.
+- One MariaDB/MySQL database using Prisma's MariaDB adapter; no Redis, worker or external courier service assumed.
+- Purchase receiving requires both `purchases.receive` and `costs.view` because actual unit cost is mandatory and must be visible; see `docs/additional-change.md` for owner review before production role rollout.
+- Protected specification files `docs/master-prompt.md`, `docs/database.md`, `docs/ui.md` and `docs/api.md` remain unchanged.
 
 ## Latest checks (2026-12-08)
-- `npm test`: passed, 3 files / 10 unit tests.
-- `npm run lint`: passed with no warnings/errors.
-- `git diff --check`: passed.
-- `npm run typecheck`: failed. Prisma client is not generated, producing missing-client and Prisma callback implicit-`any` diagnostics across API/backend routes; also exposed two `isPrimary` type errors, now corrected in UI types. Re-run after client generation.
-- `DATABASE_URL='mysql://user:pass@localhost:3306/app' npx prisma validate`: blocked before validation because the sandbox cannot reach `binaries.prisma.sh` to download Prisma's schema engine. As a fallback, Prisma's Prisma Schema WASM validator (`@prisma/prisma-schema-wasm` 7.10.0-5) validated the schema; it exposed invalid one-line enum syntax and a missing Store/ReceivingBatch relation, both corrected. This fallback is not a replacement for the pinned CLI's validation or migration testing.
-- `DATABASE_URL='mysql://user:pass@localhost:3306/app' npx prisma generate`: same schema-engine download blocker; no generated client exists.
-- `DATABASE_URL='mysql://user:pass@localhost:3306/app' npm run build`: stopped at `prisma generate` for the same blocker; Next.js compilation did not run.
-- No database URL or disposable database was supplied. Migration has not been generated from the schema, validated, or applied. No database integration, concurrency, browser acceptance, or deployment checks have passed.
-- Local Node is 22.22.3 while `package.json` targets Node >=24. `npm ci` succeeds with an engine warning; verify on Node 24 before deployment.
+- Node 24.23.0 was used through the npm `node@24` package (the system Node remains 22.22.3).
+- `npm test`: passed, 5 files / 16 tests.
+- `npm run lint`: passed with no warnings or errors.
+- `npm run typecheck`: passed after generating an ignored local Prisma client from validated WASM DMMF using the Prisma 7.10.1 TypeScript client generator. This is not the normal CLI generation path and must be reproduced with `prisma generate` in a network-enabled environment.
+- Direct optimized Next build (`DATABASE_URL='mysql://user:pass@127.0.0.1:3306/bms' npx -y node@24 node_modules/next/dist/bin/next build`): passed; Next compile, typecheck and static page generation completed. `npm run build` itself still cannot complete here because its `prisma generate` step attempts to fetch the blocked Prisma engine.
+- Prisma Schema WASM validator/DMMF from `@prisma/prisma-schema-wasm` 7.10.0-5: validated schema and produced DMMF for 34 models. The pinned Prisma CLI `validate` and `generate` have not run successfully; their schema-engine download from `binaries.prisma.sh` fails in this environment.
+- MySQL SQL parser accepted all migration fragments; this is syntax-only and not a substitute for MariaDB/MySQL execution. No test database/credentials were supplied; no database integration, transaction/concurrency test, Playwright run, or deployment verification has passed.
 
 ## Remaining work / blockers
-- **Next:** restore Prisma schema-engine access (or run in an environment that can reach `binaries.prisma.sh`), validate/generate the client, then fix and re-run typecheck/build. Reconcile the schema and hand-authored migration against a disposable database before moving the frontend phase to complete.
-- Resolve Prisma engine access and run schema validation/client generation. Fix all resulting Prisma/schema/type diagnostics, then run typecheck and a complete production build.
-- Compare or regenerate the handwritten migration from the schema, validate it against the target MySQL/MariaDB version and apply it to a disposable database before trusting persistence. Review existing-data safety and transaction/locking behaviour.
-- Complete the ordered requirements in `docs/master-prompt.md`: full user/role/store administration; login rate limits and session/CSRF hardening; activity/notifications; complete catalog attributes/media/edit/archive; order creation, reservations, dispatch/delivery and line-level lifecycle; courier integration/webhooks; returns/exchanges/refunds; courier payments; reports and remaining settings/admin.
-- Add database integration and Playwright acceptance tests, especially multi-store authorization, idempotency/concurrency, receiving/weighted cost, orders/reservations, returns/exchanges/refunds and reconciliation.
-- Verify Hostinger's Node runtime, database version/privileges, deployment mode and scheduled-task support before selecting production deployment steps.
+- **Next:** validate and apply migrations on a disposable instance matching the target MariaDB/MySQL, then run the standard Prisma CLI validate/generate/build path and database integration tests. Review the manual migration's constraints/indexes and snapshot/locking semantics.
+- Complete backend/UX per the protected specs: catalog editing/archiving/attributes/media, inventory movement history/reconciliation, user/role/store administration, auth rate limits/password reset, order editing/partial delivery/dispatch/courier/webhooks, returns/inspections/exchanges/refunds, courier payment reconciliation, reports, notifications and remaining settings/activity pages.
+- Add database integration and Playwright coverage for sign-in, catalog/inventory, order reservations and in-store sales, receiving, transfers, customer matching, returns/exchanges/refunds, courier updates and reconciliation.
+- Verify Hostinger Node runtime, DB version/privileges, deployment mode and scheduled task support before production release. Current application is not deployment-ready.

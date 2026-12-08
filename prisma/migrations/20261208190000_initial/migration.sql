@@ -460,3 +460,187 @@ CREATE TABLE `transfer_lines` (
   CONSTRAINT `transfer_lines_transfer_id_fkey` FOREIGN KEY (`transfer_id`) REFERENCES `transfers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `transfer_lines_variant_id_fkey` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Order snapshots and lifecycle support.
+ALTER TABLE `orders`
+  CHANGE COLUMN `number` `order_number` VARCHAR(30) NOT NULL,
+  CHANGE COLUMN `status` `internal_status` ENUM('PENDING','PRE_ORDER','ON_HOLD','CONFIRMED','READY_TO_DISPATCH','DISPATCHED','DELIVERED','PARTIALLY_DELIVERED','RETURN_PROCESSING','RETURNED','DAMAGED','CANCELLED','EXCHANGE_PROCESSING','EXCHANGED') NOT NULL DEFAULT 'PENDING',
+  DROP INDEX `orders_number_key`,
+  ADD UNIQUE KEY `orders_order_number_key` (`order_number`),
+  DROP INDEX `orders_store_id_status_created_at_idx`,
+  ADD KEY `orders_store_id_internal_status_order_date_idx` (`store_id`, `internal_status`, `order_date`),
+  MODIFY COLUMN `order_date` DATETIME(3) NOT NULL,
+  MODIFY COLUMN `amount_paid` DECIMAL(14,2) NULL,
+  DROP COLUMN `subtotal`,
+  DROP COLUMN `discount_total`,
+  DROP COLUMN `total`,
+  ADD COLUMN `customer_alternative_phone_snapshot` VARCHAR(32) NULL AFTER `customer_phone_snapshot`,
+  ADD COLUMN `address_id` INT UNSIGNED NULL AFTER `customer_id`,
+  ADD COLUMN `district_snapshot` VARCHAR(100) NULL,
+  ADD COLUMN `courier_status` VARCHAR(100) NULL,
+  ADD COLUMN `has_settlement_discrepancy` TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN `gross_product_amount` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `line_discount_total` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `order_discount_type` ENUM('FIXED','PERCENTAGE') NULL,
+  ADD COLUMN `order_discount_value` DECIMAL(14,2) NULL,
+  ADD COLUMN `order_discount_total` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `net_product_amount` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `customer_collectable_amount` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `amount_paid_at` DATETIME(3) NULL,
+  ADD COLUMN `courier_collected_amount` DECIMAL(14,2) NULL,
+  ADD COLUMN `courier_delivery_charge` DECIMAL(14,2) NULL,
+  ADD COLUMN `courier_cod_charge` DECIMAL(14,2) NULL,
+  ADD COLUMN `courier_other_deductions` DECIMAL(14,2) NULL,
+  ADD COLUMN `courier_consignment_id` VARCHAR(120) NULL,
+  ADD COLUMN `courier_tracking_code` VARCHAR(120) NULL,
+  ADD COLUMN `internal_note` TEXT NULL,
+  ADD COLUMN `courier_note` TEXT NULL,
+  ADD COLUMN `inventory_state` ENUM('NONE','RESERVED','DEDUCTED') NOT NULL DEFAULT 'NONE',
+  ADD COLUMN `exchange_original_order_id` INT UNSIGNED NULL,
+  ADD COLUMN `is_exchange_order` TINYINT(1) NOT NULL DEFAULT 0,
+  ADD KEY `orders_channel_order_date_idx` (`channel`, `order_date`),
+  ADD KEY `orders_courier_consignment_id_idx` (`courier_consignment_id`),
+  ADD KEY `orders_settlement_status_order_date_idx` (`settlement_status`, `order_date`),
+  ADD KEY `orders_exchange_original_order_id_idx` (`exchange_original_order_id`),
+  ADD CONSTRAINT `orders_exchange_original_order_id_fkey` FOREIGN KEY (`exchange_original_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `order_lines`
+  CHANGE COLUMN `sku_snapshot` `variant_sku_snapshot` VARCHAR(100) NOT NULL,
+  CHANGE COLUMN `title_snapshot` `product_title_snapshot` VARCHAR(180) NOT NULL,
+  DROP COLUMN `discount`,
+  DROP COLUMN `line_total`,
+  ADD COLUMN `product_sku_snapshot` VARCHAR(100) NOT NULL,
+  ADD COLUMN `variant_label_snapshot` VARCHAR(255) NOT NULL,
+  ADD COLUMN `line_status` VARCHAR(32) NULL,
+  ADD COLUMN `list_unit_price` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `line_discount_type` ENUM('FIXED','PERCENTAGE') NULL,
+  ADD COLUMN `line_discount_value` DECIMAL(14,2) NULL,
+  ADD COLUMN `line_discount_total` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `net_line_amount` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN `cost_snapshot_quantity` INT UNSIGNED NOT NULL DEFAULT 0,
+  ADD COLUMN `parent_line_id` INT UNSIGNED NULL,
+  ADD COLUMN `split_reason` VARCHAR(40) NULL,
+  ADD COLUMN `inspection_status` ENUM('PENDING','RESTOCKED','DAMAGED') NULL,
+  ADD KEY `order_lines_delivered_at_idx` (`delivered_at`),
+  ADD CONSTRAINT `order_lines_parent_line_id_fkey` FOREIGN KEY (`parent_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `customers`
+  DROP INDEX `customers_phone_idx`,
+  DROP COLUMN `phone`,
+  DROP COLUMN `alternate_phones`,
+  DROP COLUMN `email`,
+  DROP COLUMN `address`,
+  ADD COLUMN `notes` TEXT NULL,
+  ADD COLUMN `version` INT UNSIGNED NOT NULL DEFAULT 1;
+
+CREATE TABLE `customer_phones` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `customer_id` INT UNSIGNED NOT NULL,
+  `phone` VARCHAR(30) NOT NULL,
+  `normalised_phone` VARCHAR(30) NOT NULL,
+  `phone_type` VARCHAR(20) NOT NULL,
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `customer_phones_normalised_phone_idx` (`normalised_phone`),
+  KEY `customer_phones_customer_id_is_primary_idx` (`customer_id`, `is_primary`),
+  CONSTRAINT `customer_phones_customer_id_fkey` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `customer_addresses` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `customer_id` INT UNSIGNED NOT NULL,
+  `label` VARCHAR(80) NULL,
+  `address` TEXT NOT NULL,
+  `district` VARCHAR(100) NOT NULL,
+  `additional_information` TEXT NULL,
+  `is_default` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `customer_addresses_public_id_key` (`public_id`),
+  KEY `customer_addresses_customer_id_is_default_idx` (`customer_id`, `is_default`),
+  CONSTRAINT `customer_addresses_customer_id_fkey` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `orders`
+  ADD CONSTRAINT `orders_address_id_fkey` FOREIGN KEY (`address_id`) REFERENCES `customer_addresses` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE TABLE `order_stock_reservations` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_line_id` INT UNSIGNED NOT NULL,
+  `store_id` INT UNSIGNED NOT NULL,
+  `variant_id` INT UNSIGNED NOT NULL,
+  `quantity` INT UNSIGNED NOT NULL,
+  `released_quantity` INT UNSIGNED NOT NULL DEFAULT 0,
+  `status` ENUM('ACTIVE','PARTIALLY_RELEASED','CONSUMED','RELEASED') NOT NULL DEFAULT 'ACTIVE',
+  `reserved_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `released_at` DATETIME(3) NULL,
+  `created_by` INT UNSIGNED NULL,
+  PRIMARY KEY (`id`),
+  KEY `order_stock_reservations_order_id_status_idx` (`order_id`, `status`),
+  KEY `order_stock_reservations_store_id_variant_id_status_idx` (`store_id`, `variant_id`, `status`),
+  CONSTRAINT `order_stock_reservations_order_id_fkey` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_stock_reservations_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_stock_reservations_store_id_fkey` FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_stock_reservations_variant_id_fkey` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_stock_reservations_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `order_status_history` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_line_id` INT UNSIGNED NULL,
+  `from_status` VARCHAR(32) NULL,
+  `to_status` VARCHAR(32) NOT NULL,
+  `change_source` ENUM('USER','COURIER_WEBHOOK','SYSTEM','ADMIN_OVERRIDE') NOT NULL,
+  `reason` VARCHAR(500) NULL,
+  `preview_json` JSON NULL,
+  `actor_user_id` INT UNSIGNED NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `order_status_history_order_id_created_at_idx` (`order_id`, `created_at`),
+  KEY `order_status_history_order_line_id_created_at_idx` (`order_line_id`, `created_at`),
+  CONSTRAINT `order_status_history_order_id_fkey` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_status_history_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_status_history_actor_user_id_fkey` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `order_line_revisions` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_line_id` INT UNSIGNED NULL,
+  `revision_number` INT UNSIGNED NOT NULL,
+  `before_json` JSON NOT NULL,
+  `after_json` JSON NOT NULL,
+  `reason` VARCHAR(500) NOT NULL,
+  `actor_user_id` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `order_line_revisions_order_id_revision_number_key` (`order_id`, `revision_number`),
+  KEY `order_line_revisions_order_line_id_created_at_idx` (`order_line_id`, `created_at`),
+  CONSTRAINT `order_line_revisions_order_id_fkey` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_line_revisions_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `order_line_revisions_actor_user_id_fkey` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `record_warnings` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `record_type` VARCHAR(40) NOT NULL,
+  `record_id` BIGINT UNSIGNED NOT NULL,
+  `warning_code` VARCHAR(80) NOT NULL,
+  `severity` ENUM('INFO','WARNING','CRITICAL') NOT NULL,
+  `message` VARCHAR(500) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `created_by` INT UNSIGNED NULL,
+  `resolved_at` DATETIME(3) NULL,
+  `resolved_by` INT UNSIGNED NULL,
+  `resolution_note` VARCHAR(500) NULL,
+  PRIMARY KEY (`id`),
+  KEY `record_warnings_record_type_record_id_is_active_idx` (`record_type`, `record_id`, `is_active`),
+  CONSTRAINT `record_warnings_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `record_warnings_resolved_by_fkey` FOREIGN KEY (`resolved_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
