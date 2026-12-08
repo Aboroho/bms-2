@@ -55,3 +55,11 @@
 - **Decision:** Replace the placeholder with an authenticated overview and responsive permission-filtered workspace navigation; add sign-in and forced-password-change pages and screens for business/localisation/store settings, users, and roles. Screens use the same-origin API client and do not fabricate unavailable business metrics. Do not advertise public self-service password recovery until a delivery provider is configured.
 - **Reason:** Complete a coherent UI vertical slice using only existing backend contracts while maintaining the front-end/backend boundary and avoiding sample data.
 - **Owner approval:** No business rules changed; remaining frontend domains are still pending their backend APIs.
+
+## 2026-12-08 — Catalog classification API foundation
+
+- **Affected area:** Brand and category list/create/update/delete APIs.
+- **Missing or changed:** Catalog settings routes were specified but no server-side implementation existed.
+- **Decision:** Add protected, audited and idempotent CRUD for brands and category trees. Enforce optimistic versions, unique names/slugs where specified, parent-cycle prevention, and deletion guards when products or child categories exist. Preserve product-used brand/category records by requiring deactivation rather than deletion.
+- **Reason:** Establish classification data required by products and downstream inventory workflows without allowing historical references to be invalidated.
+- **Owner approval:** No business rules changed; attribute/value and product/variant workflows remain pending.
