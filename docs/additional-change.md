@@ -95,3 +95,11 @@
 - **Decision:** Add protected, audited, idempotent supplier search/create/detail/edit/archive/delete operations with optimistic versions, name conflict checks, and purchase-history deletion protection. Recent purchase totals are omitted unless `costs.view` is granted. Do not accept or pretend to persist `contactPerson` until the schema is amended; name uniqueness is checked in the service but still needs a database uniqueness constraint/migration.
 - **Reason:** Implement supplier workflows without changing the authoritative schema draft or silently dropping an accepted field.
 - **Owner approval:** No business rule changed. Database-backed race testing and schema migration review remain pending.
+
+## 2026-12-08 — Purchase order API foundation
+
+- **Affected area:** `GET/POST /purchases` and `GET /purchases/{purchaseId}`.
+- **Missing or changed:** Purchase-order APIs were specified but absent; no purchase or receiving service existed.
+- **Decision:** Add initial paginated list, detail, and idempotent create operations. Creation snapshots product/variant labels, validates active supplier/store/variants, checks store access, computes line and ordered totals, records activity, and persists the idempotency response. List/detail cost fields follow the purchase permission contract; editing, cancellation, and receiving are not implemented yet.
+- **Reason:** Implement the first purchasing dependency while preserving purchase history and using the existing schema without claiming receipt behavior.
+- **Owner approval:** No business rules changed. Receipt transaction/cost recalculation and MariaDB-backed verification remain pending.
