@@ -1,5 +1,8 @@
 # Master Build Prompt — Shoes & Bags Business Management System
 
+Constraints: Don't change or modify /docs/master-prompt.md, docs/database.md, docs/ui.md, docs/api.md at any cost. These files are the source of truth.
+
+
 ## 1. Role and objective
 
 Act as a senior software architect and full-stack engineer. Build a reliable, production-ready internal management system for a shoes and bags business, following the specifications in this repository.
