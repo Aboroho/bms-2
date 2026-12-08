@@ -27,4 +27,4 @@ Use `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` for chec
 - `src/backend/modules` contains capability/domain logic; `src/backend/infrastructure` owns Prisma and the MariaDB adapter.
 - `prisma/schema.prisma`, `prisma/migrations` and `prisma/seed.ts` contain the database model, initial migration and non-production-fixture setup.
 
-The initial release currently connects sign-in, overview, product list/create and inventory read/adjustment flows. Other modules and acceptance journeys are tracked in `docs/progress.md`; this is not yet a complete production system.
+The current implementation connects sign-in, overview, catalog/inventory, purchasing/transfers, customer, order, and return/inspection workflows to the database-backed API. Major workflows remain incomplete, and the manual migration has not been exercised against a MariaDB/MySQL instance. See `docs/progress.md` for delivered work, checks, blockers, and remaining acceptance journeys. This is not a complete or production-ready system.

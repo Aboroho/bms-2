@@ -9,7 +9,7 @@ import { hashRequest } from '@/backend/shared/security/crypto';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/);
-const listQuerySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['PENDING', 'PRE_ORDER', 'ON_HOLD', 'CONFIRMED', 'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED', 'PARTIALLY_DELIVERED', 'RETURN_PROCESSING', 'RETURNED', 'DAMAGED', 'CANCELLED', 'EXCHANGE_PROCESSING', 'EXCHANGED']).optional(), storeId: z.string().optional() });
+const listQuerySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['PENDING', 'PRE_ORDER', 'ON_HOLD', 'CONFIRMED', 'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED', 'PARTIALLY_DELIVERED', 'RETURN_PROCESSING', 'RETURNED', 'DAMAGED', 'CANCELLED', 'EXCHANGE_PROCESSING', 'PARTIALLY_EXCHANGED', 'EXCHANGED']).optional(), storeId: z.string().optional() });
 const discountSchema = z.object({ type: z.enum(['fixed', 'percentage']), value: money }).nullable().optional();
 const customerSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('existing'), customerId: z.string().min(1), addressId: z.string().min(1) }).strict(),

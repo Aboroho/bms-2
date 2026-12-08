@@ -18,6 +18,12 @@
 - **Reason/impact:** It found invalid enum formatting and a missing opposite relation, which were fixed. This does not generate a client or prove migration compatibility.
 - **Approval:** Technical verification workaround; no owner approval required.
 
+## 2026-12-08 — Default return reason catalogue
+- **Area:** Return workflows/settings.
+- **Decision:** Seed `wrong_size`, `wrong_item`, `quality_issue`, `courier_return` and `other` as editable return reasons; store the code on return history and require a note for `other`.
+- **Reason/impact:** The specifications require editable default reason catalogues and use `wrong_size`/`courier_return` as examples but do not enumerate the complete initial list. This starter list is configurable; owner review is pending before production.
+- **Approval:** Defaults are an implementation assumption; owner review pending.
+
 ## 2026-12-08 — Order discount allocation
 - **Area:** Order financial snapshots.
 - **Decision:** Allocate an order-level discount proportionally across line net amounts using integer cents and largest-remainder rounding, with stable line order breaking ties, so saved line totals sum exactly to the order total.

@@ -22,6 +22,10 @@ async function main() {
   const db = new PrismaClient({ adapter });
   try {
     await db.businessSettings.upsert({ where: { id: 1 }, update: {}, create: {} });
+    const returnReasons = [
+      ['wrong_size', 'Wrong size'], ['wrong_item', 'Wrong item received'], ['quality_issue', 'Product quality issue'], ['courier_return', 'Returned by courier'], ['other', 'Other'],
+    ] as const;
+    for (const [index, [code, label]] of returnReasons.entries()) await db.settingOption.upsert({ where: { settingGroup_code: { settingGroup: 'return_reasons', code } }, update: { label, sortOrder: index }, create: { settingGroup: 'return_reasons', code, label, sortOrder: index } });
     for (const key of permissions) await db.permission.upsert({ where: { key }, update: {}, create: { key, label: key.replaceAll('.', ' ').replaceAll('_', ' ') } });
     const role = await db.role.upsert({ where: { name: 'Administrator' }, update: { isSystem: true }, create: { name: 'Administrator', description: 'Full system access', isSystem: true } });
     for (const permission of await db.permission.findMany()) await db.rolePermission.upsert({ where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } }, update: {}, create: { roleId: role.id, permissionId: permission.id } });

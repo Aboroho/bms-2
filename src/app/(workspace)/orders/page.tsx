@@ -7,7 +7,7 @@ import { apiFetchPage, type ApiPage } from '@/frontend/lib/api-client';
 
 type Order = { id: string; orderNumber: string; channel: string; internalStatus: string; courierStatus: string | null; settlementStatus: string; store: { id: string; name: string }; customer: { name: string | null; phone: string | null }; lineCount: number; customerCollectableAmount: string; orderDate: string; version: number };
 type Page = ApiPage<Order[]>;
-const statuses = ['pending', 'pre_order', 'on_hold', 'confirmed', 'ready_to_dispatch', 'dispatched', 'delivered', 'partially_delivered', 'return_processing', 'returned', 'damaged', 'cancelled', 'exchanged'];
+const statuses = ['pending', 'pre_order', 'on_hold', 'confirmed', 'ready_to_dispatch', 'dispatched', 'delivered', 'partially_delivered', 'return_processing', 'returned', 'damaged', 'cancelled', 'partially_exchanged', 'exchanged'];
 
 export default function OrdersPage() {
   const [page, setPage] = useState<Page | null>(null); const [search, setSearch] = useState(''); const [status, setStatus] = useState(''); const [loading, setLoading] = useState(true); const [error, setError] = useState('');

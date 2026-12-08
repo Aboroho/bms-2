@@ -128,7 +128,7 @@ CREATE TABLE `orders` (
   `public_id` VARCHAR(30) NOT NULL,
   `number` VARCHAR(32) NOT NULL,
   `channel` ENUM('IN_STORE','FACEBOOK','INSTAGRAM','WEBSITE','PHONE','MARKETPLACE','OTHER') NOT NULL,
-  `status` ENUM('PENDING','PRE_ORDER','ON_HOLD','CONFIRMED','READY_TO_DISPATCH','DISPATCHED','DELIVERED','PARTIALLY_DELIVERED','RETURN_PROCESSING','RETURNED','DAMAGED','CANCELLED','EXCHANGE_PROCESSING','EXCHANGED') DEFAULT 'PENDING' NOT NULL,
+  `status` ENUM('PENDING','PRE_ORDER','ON_HOLD','CONFIRMED','READY_TO_DISPATCH','DISPATCHED','DELIVERED','PARTIALLY_DELIVERED','RETURN_PROCESSING','RETURNED','DAMAGED','CANCELLED','EXCHANGE_PROCESSING','PARTIALLY_EXCHANGED','EXCHANGED') DEFAULT 'PENDING' NOT NULL,
   `settlement_status` ENUM('NOT_APPLICABLE','UNSETTLED','IN_PAYMENT','SETTLED') DEFAULT 'UNSETTLED' NOT NULL,
   `store_id` INT UNSIGNED NOT NULL,
   `customer_id` INT UNSIGNED NULL,
@@ -464,7 +464,7 @@ CREATE TABLE `transfer_lines` (
 -- Order snapshots and lifecycle support.
 ALTER TABLE `orders`
   CHANGE COLUMN `number` `order_number` VARCHAR(30) NOT NULL,
-  CHANGE COLUMN `status` `internal_status` ENUM('PENDING','PRE_ORDER','ON_HOLD','CONFIRMED','READY_TO_DISPATCH','DISPATCHED','DELIVERED','PARTIALLY_DELIVERED','RETURN_PROCESSING','RETURNED','DAMAGED','CANCELLED','EXCHANGE_PROCESSING','EXCHANGED') NOT NULL DEFAULT 'PENDING',
+  CHANGE COLUMN `status` `internal_status` ENUM('PENDING','PRE_ORDER','ON_HOLD','CONFIRMED','READY_TO_DISPATCH','DISPATCHED','DELIVERED','PARTIALLY_DELIVERED','RETURN_PROCESSING','RETURNED','DAMAGED','CANCELLED','EXCHANGE_PROCESSING','PARTIALLY_EXCHANGED','EXCHANGED') NOT NULL DEFAULT 'PENDING',
   DROP INDEX `orders_number_key`,
   ADD UNIQUE KEY `orders_order_number_key` (`order_number`),
   DROP INDEX `orders_store_id_status_created_at_idx`,
@@ -643,4 +643,88 @@ CREATE TABLE `record_warnings` (
   KEY `record_warnings_record_type_record_id_is_active_idx` (`record_type`, `record_id`, `is_active`),
   CONSTRAINT `record_warnings_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `record_warnings_resolved_by_fkey` FOREIGN KEY (`resolved_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `setting_options` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `setting_group` VARCHAR(60) NOT NULL,
+  `code` VARCHAR(80) NOT NULL,
+  `label` VARCHAR(120) NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `setting_options_setting_group_code_key` (`setting_group`, `code`),
+  KEY `setting_options_setting_group_is_active_sort_order_idx` (`setting_group`, `is_active`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `returns` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `return_number` VARCHAR(40) NOT NULL,
+  `order_id` INT UNSIGNED NOT NULL,
+  `reason_code` VARCHAR(60) NOT NULL,
+  `note` VARCHAR(500) NULL,
+  `status` ENUM('PROCESSING','RECEIVED','INSPECTION_PENDING','PARTIALLY_INSPECTED','INSPECTED','CANCELLED') NOT NULL DEFAULT 'PROCESSING',
+  `started_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `started_by` INT UNSIGNED NULL,
+  `received_at` DATETIME(3) NULL,
+  `received_by` INT UNSIGNED NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `returns_public_id_key` (`public_id`),
+  UNIQUE KEY `returns_return_number_key` (`return_number`),
+  KEY `returns_order_id_created_at_idx` (`order_id`, `created_at`),
+  CONSTRAINT `returns_order_id_fkey` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `returns_started_by_fkey` FOREIGN KEY (`started_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `returns_received_by_fkey` FOREIGN KEY (`received_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `return_lines` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `return_id` INT UNSIGNED NOT NULL,
+  `order_line_id` INT UNSIGNED NOT NULL,
+  `quantity_expected` INT UNSIGNED NOT NULL,
+  `quantity_received` INT UNSIGNED NOT NULL DEFAULT 0,
+  `quantity_pending_inspection` INT UNSIGNED NOT NULL DEFAULT 0,
+  `quantity_restocked` INT UNSIGNED NOT NULL DEFAULT 0,
+  `quantity_damaged` INT UNSIGNED NOT NULL DEFAULT 0,
+  `reason_code` VARCHAR(60) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `return_lines_order_line_id_idx` (`order_line_id`),
+  CONSTRAINT `return_lines_return_id_fkey` FOREIGN KEY (`return_id`) REFERENCES `returns` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `return_lines_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `return_inspections` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `return_id` INT UNSIGNED NOT NULL,
+  `note` VARCHAR(500) NULL,
+  `inspected_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `inspected_by` INT UNSIGNED NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `return_inspections_public_id_key` (`public_id`),
+  KEY `return_inspections_return_id_inspected_at_idx` (`return_id`, `inspected_at`),
+  CONSTRAINT `return_inspections_return_id_fkey` FOREIGN KEY (`return_id`) REFERENCES `returns` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `return_inspections_inspected_by_fkey` FOREIGN KEY (`inspected_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `return_inspection_lines` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `inspection_id` INT UNSIGNED NOT NULL,
+  `return_line_id` INT UNSIGNED NOT NULL,
+  `order_line_id` INT UNSIGNED NOT NULL,
+  `restocked_quantity` INT UNSIGNED NOT NULL,
+  `damaged_quantity` INT UNSIGNED NOT NULL,
+  `note` VARCHAR(500) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `return_inspection_lines_return_line_id_idx` (`return_line_id`),
+  CONSTRAINT `return_inspection_lines_inspection_id_fkey` FOREIGN KEY (`inspection_id`) REFERENCES `return_inspections` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `return_inspection_lines_return_line_id_fkey` FOREIGN KEY (`return_line_id`) REFERENCES `return_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `return_inspection_lines_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

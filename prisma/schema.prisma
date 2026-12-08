@@ -63,6 +63,7 @@ enum OrderStatus {
   DAMAGED
   CANCELLED
   EXCHANGE_PROCESSING
+  PARTIALLY_EXCHANGED
   EXCHANGED
 }
 enum SettlementStatus {
@@ -101,6 +102,14 @@ enum WarningSeverity {
   INFO
   WARNING
   CRITICAL
+}
+enum ReturnStatus {
+  PROCESSING
+  RECEIVED
+  INSPECTION_PENDING
+  PARTIALLY_INSPECTED
+  INSPECTED
+  CANCELLED
 }
 enum OrderLineStatus {
   PENDING
@@ -210,6 +219,9 @@ model User {
   reservationsCreated OrderStockReservation[]
   warningsCreated RecordWarning[] @relation("WarningCreator")
   warningsResolved RecordWarning[] @relation("WarningResolver")
+  returnsStarted OrderReturn[] @relation("ReturnStarter")
+  returnsReceived OrderReturn[] @relation("ReturnReceiver")
+  inspectionsPerformed ReturnInspection[]
   createdAt      DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt      DateTime @updatedAt @db.DateTime(3) @map("updated_at")
   @@index([status, roleId])
@@ -579,6 +591,7 @@ model Order {
   reservations OrderStockReservation[]
   revisions OrderLineRevision[]
   statusHistory OrderStatusHistory[]
+  returns OrderReturn[]
   createdAt   DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt   DateTime @updatedAt @db.DateTime(3) @map("updated_at")
   @@index([storeId, status, orderDate])
@@ -619,6 +632,8 @@ model OrderLine {
   reservations OrderStockReservation[]
   revisions OrderLineRevision[]
   statusHistory OrderStatusHistory[]
+  returnLines ReturnLine[]
+  inspectionLines ReturnInspectionLine[]
   createdAt    DateTime @default(now()) @db.DateTime(3) @map("created_at")
   @@index([orderId])
   @@index([deliveredAt])
@@ -682,6 +697,91 @@ model OrderLineRevision {
   @@unique([orderId, revisionNumber])
   @@index([orderLineId, createdAt])
   @@map("order_line_revisions")
+}
+
+model SettingOption {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  settingGroup String @db.VarChar(60) @map("setting_group")
+  code String @db.VarChar(80)
+  label String @db.VarChar(120)
+  sortOrder Int @default(0) @db.Int @map("sort_order")
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  updatedAt DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  @@unique([settingGroup, code])
+  @@index([settingGroup, isActive, sortOrder])
+  @@map("setting_options")
+}
+
+model OrderReturn {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  returnNumber String @unique @db.VarChar(40) @map("return_number")
+  orderId Int @db.UnsignedInt @map("order_id")
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reasonCode String @db.VarChar(60) @map("reason_code")
+  note String? @db.VarChar(500)
+  status ReturnStatus @default(PROCESSING)
+  startedAt DateTime @default(now()) @db.DateTime(3) @map("started_at")
+  startedBy Int? @db.UnsignedInt @map("started_by")
+  starter User? @relation("ReturnStarter", fields: [startedBy], references: [id], onDelete: Restrict)
+  receivedAt DateTime? @db.DateTime(3) @map("received_at")
+  receivedBy Int? @db.UnsignedInt @map("received_by")
+  receiver User? @relation("ReturnReceiver", fields: [receivedBy], references: [id], onDelete: Restrict)
+  lines ReturnLine[]
+  inspections ReturnInspection[]
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([orderId, createdAt])
+  @@map("returns")
+}
+
+model ReturnLine {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  returnId Int @db.UnsignedInt @map("return_id")
+  return OrderReturn @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  orderLineId Int @db.UnsignedInt @map("order_line_id")
+  orderLine OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  quantityExpected Int @db.UnsignedInt @map("quantity_expected")
+  quantityReceived Int @default(0) @db.UnsignedInt @map("quantity_received")
+  quantityPendingInspection Int @default(0) @db.UnsignedInt @map("quantity_pending_inspection")
+  quantityRestocked Int @default(0) @db.UnsignedInt @map("quantity_restocked")
+  quantityDamaged Int @default(0) @db.UnsignedInt @map("quantity_damaged")
+  reasonCode String? @db.VarChar(60) @map("reason_code")
+  inspectionLines ReturnInspectionLine[]
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([orderLineId])
+  @@map("return_lines")
+}
+
+model ReturnInspection {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  returnId Int @db.UnsignedInt @map("return_id")
+  return OrderReturn @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  note String? @db.VarChar(500)
+  inspectedAt DateTime @default(now()) @db.DateTime(3) @map("inspected_at")
+  inspectedBy Int? @db.UnsignedInt @map("inspected_by")
+  inspector User? @relation(fields: [inspectedBy], references: [id], onDelete: Restrict)
+  lines ReturnInspectionLine[]
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([returnId, inspectedAt])
+  @@map("return_inspections")
+}
+
+model ReturnInspectionLine {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  inspectionId Int @db.UnsignedInt @map("inspection_id")
+  inspection ReturnInspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  returnLineId Int @db.UnsignedInt @map("return_line_id")
+  returnLine ReturnLine @relation(fields: [returnLineId], references: [id], onDelete: Restrict)
+  orderLineId Int @db.UnsignedInt @map("order_line_id")
+  orderLine OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  restockedQuantity Int @db.UnsignedInt @map("restocked_quantity")
+  damagedQuantity Int @db.UnsignedInt @map("damaged_quantity")
+  note String? @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([returnLineId])
+  @@map("return_inspection_lines")
 }
 
 model RecordWarning {
