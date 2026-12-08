@@ -6,6 +6,7 @@ import { getDatabase } from "@/backend/shared/infrastructure/database";
 import { createPublicId } from "@/backend/shared/domain/public-id";
 import { canonicalJson } from "@/backend/shared/domain/canonical-json";
 import { toMoney } from "@/backend/shared/domain/money";
+import { validateExternalImageUrl } from "@/backend/modules/catalog/application/media-service";
 
 const TTL = 48 * 60 * 60 * 1000;
 type Input = { version: number; title?: string; slug?: string; baseSku?: string; categoryId?: string; brandId?: string | null; description?: string | null; status?: ProductStatus; purchaseCost?: string | number | null; sellingPrice?: string | number; discountPrice?: string | number | null; seoTitle?: string | null; seoDescription?: string | null; primaryUploadId?: string | null; primaryUrl?: string | null; gallery?: Array<{ uploadId?: string | null; url?: string | null; position: number }> };
@@ -28,10 +29,11 @@ export async function patchProduct(productId: string, input: Input, actorPublicI
   const discountPrice = Object.hasOwn(input, "discountPrice") ? money(input.discountPrice, "discount_price") : undefined;
   const primaryMedia = input.primaryUploadId ? await db.mediaFile.findUnique({ where: { publicId: input.primaryUploadId }, select: { id: true } }) : null;
   if (input.primaryUploadId && !primaryMedia) throw new ProductCommandError("MEDIA_NOT_FOUND");
+  const primaryUrl = input.primaryUrl ? validateExternalImageUrl(input.primaryUrl) : input.primaryUrl;
   const gallery = input.gallery === undefined ? undefined : await Promise.all(input.gallery.map(async (image) => {
     const media = image.uploadId ? await db.mediaFile.findUnique({ where: { publicId: image.uploadId }, select: { id: true } }) : null;
     if (image.uploadId && !media) throw new ProductCommandError("MEDIA_NOT_FOUND");
-    return { mediaId: media?.id ?? null, imageUrl: image.url ?? null, position: image.position };
+    return { mediaId: media?.id ?? null, imageUrl: image.url ? validateExternalImageUrl(image.url) : null, position: image.position };
   }));
   try {
     return await db.$transaction(async (tx) => {
@@ -76,7 +78,7 @@ export async function patchProduct(productId: string, input: Input, actorPublicI
       if (discountPrice !== undefined) update.discountPrice = discountPrice;
       if (input.seoTitle !== undefined) update.seoTitle = input.seoTitle;
       if (input.seoDescription !== undefined) update.seoDescription = input.seoDescription;
-      if (input.primaryUrl !== undefined) update.primaryImageUrl = input.primaryUrl;
+      if (input.primaryUrl !== undefined) update.primaryImageUrl = primaryUrl;
       const changed = await tx.product.updateMany({ where: { id: current.id, version: input.version }, data: update });
       if (changed.count !== 1) throw new ProductCommandError("VERSION_CONFLICT");
       if (input.categoryId !== undefined) await tx.product.update({ where: { id: current.id }, data: { category: { connect: { id: category!.id } } } });

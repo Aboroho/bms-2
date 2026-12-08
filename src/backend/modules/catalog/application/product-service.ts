@@ -4,6 +4,7 @@ import { getDatabase } from "@/backend/shared/infrastructure/database";
 import { createPublicId } from "@/backend/shared/domain/public-id";
 import { canonicalJson } from "@/backend/shared/domain/canonical-json";
 import { toMoney } from "@/backend/shared/domain/money";
+import { validateExternalImageUrl } from "@/backend/modules/catalog/application/media-service";
 
 import "server-only";
 
@@ -185,9 +186,10 @@ export async function createProduct(input: ProductInput, actorPublicId: string, 
   if (cartesianCount > 500 || (input.attributes.length && variantInput.length !== cartesianCount)) throw new ProductCommandError("INVALID_VARIANT_COUNT");
   const primaryImageId = input.primaryUploadId ? await db.mediaFile.findUnique({ where: { publicId: input.primaryUploadId }, select: { id: true } }) : null;
   if (input.primaryUploadId && !primaryImageId) throw new ProductCommandError("MEDIA_NOT_FOUND");
+  const primaryUrl = input.primaryUrl ? validateExternalImageUrl(input.primaryUrl) : null;
   const gallery = await Promise.all((input.gallery ?? []).map(async (image) => {
     const media = image.uploadId ? await db.mediaFile.findUnique({ where: { publicId: image.uploadId }, select: { id: true } }) : null;
-    if (image.uploadId && !media) throw new ProductCommandError("MEDIA_NOT_FOUND"); return { mediaId: media?.id ?? null, imageUrl: image.url ?? null, position: image.position };
+    if (image.uploadId && !media) throw new ProductCommandError("MEDIA_NOT_FOUND"); return { mediaId: media?.id ?? null, imageUrl: image.url ? validateExternalImageUrl(image.url) : null, position: image.position };
   }));
   try {
     const result = await db.$transaction(async (tx) => {
@@ -213,7 +215,7 @@ export async function createProduct(input: ProductInput, actorPublicId: string, 
         tx.productVariant.findFirst({ where: { sku: { in: allSkus } }, select: { id: true } }),
       ]);
       if (productSkuConflict || variantSkuConflict) throw new ProductCommandError("DUPLICATE_PRODUCT_FIELD");
-      const product = await tx.product.create({ data: { publicId: createPublicId(), title, slug, baseSku, categoryId: category.id, brandId: brand?.id ?? null, description: input.description, status: input.status, seoTitle: input.seoTitle ?? null, seoDescription: input.seoDescription ?? null, primaryMediaId: primaryImageId?.id ?? null, primaryImageUrl: input.primaryUrl ?? null, purchaseCost, sellingPrice, discountPrice, createdById: actor.id, variants: { create: variantInput.map((variant) => {
+      const product = await tx.product.create({ data: { publicId: createPublicId(), title, slug, baseSku, categoryId: category.id, brandId: brand?.id ?? null, description: input.description, status: input.status, seoTitle: input.seoTitle ?? null, seoDescription: input.seoDescription ?? null, primaryMediaId: primaryImageId?.id ?? null, primaryImageUrl: primaryUrl, purchaseCost, sellingPrice, discountPrice, createdById: actor.id, variants: { create: variantInput.map((variant) => {
         const variantSku = variant.sku.trim().toUpperCase(); const valueIds = [...variant.combination].sort();
         return { publicId: createPublicId(), sku: variantSku, combinationKey: valueIds.join("|"), isDefault: input.attributes.length === 0, purchaseCostOverride: ensureMoney(variant.purchaseCostOverride, "purchase_cost_override"), sellingPriceOverride: ensureMoney(variant.sellingPriceOverride, "selling_price_override"), discountPriceOverride: ensureMoney(variant.discountPriceOverride, "discount_price_override"), lowStockThreshold: variant.lowStockThreshold ?? null, status: variant.status, createdById: actor.id, attributes: { create: input.attributes.map((attribute) => { const attr = attributeMap.get(attribute.attributeId)!; const selectedValue = attribute.valueIds.find((id) => valueIds.includes(id))!; return { attributeId: attr.id, attributeValueId: attr.values.get(selectedValue)!.id }; }) } };
       }) }, images: { create: gallery } }, select: selectProduct });
