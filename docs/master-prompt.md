@@ -37,14 +37,15 @@ Do not silently change a business rule to resolve a conflict. If a conflict affe
 
 Use the following stack unless repository inspection or verified Hostinger constraints require a documented adjustment:
 
-- Next.js App Router, React and TypeScript (strict mode).
-- MySQL using the single database provisioned by Hostinger.
-- Prisma ORM and Prisma migrations.
+- Next.js App Router, React and TypeScript (strict mode). NodeJS version 24.
+- MySQL using the single database provisioned by Hostinger (mariadb).
+- Prisma ORM and Prisma migrations. Prisma version 7.
 - REST API using Next.js Route Handlers, following `api.md`.
-- Tailwind CSS and shadcn/ui for the interface.
+- Tailwind CSS and shadcn/ui for the interface.Other necessary packages to make the ui professional and interactive.
 - Zod for request/response validation and schema validation; React Hook Form where useful.
 - Vitest for unit/integration tests and Playwright for critical end-to-end workflows.
 - npm unless the repository already uses another suitable package manager.
+  
 
 The application must work with Hostinger Business Hosting and its existing MySQL database. Do not require creating databases dynamically, a second database, Redis, a permanently running worker, or unsupported server services. Verify the actual Node.js, Next.js deployment, MySQL and scheduled-task capabilities before depending on them. Prefer database-backed, retryable jobs and supported scheduled execution where background processing is needed. Never assume a hosting capability without checking it.
 
@@ -225,7 +226,7 @@ Create and maintain proper automated test scripts, but keep them proportionate a
 - Regression tests for every fixed defect or changed business rule.
 - Architecture checks where practical to verify that frontend code does not import backend/database modules, domain code does not depend on infrastructure/UI, and module boundaries do not create circular dependencies.
 
-After each meaningful task and phase, run relevant tests, TypeScript checks, linting and production build checks where applicable. Fix failures before considering the phase complete. Never claim a test or integration passed unless it was actually run. Test migrations against a disposable/test database; never use destructive reset commands against production data.
+After each meaningful task and phase, run relevant tests, TypeScript checks, linting and production build checks where applicable. Fix failures before considering the phase complete. Never claim a test or integration passed unless it was actually run. Test migrations against a disposable/test database. if some test is not possible due to environment constraints, inform it and continue to next step. if it is due to your environment that running test is not possible, just log it and continue.
 
 No feature is complete merely because its screen exists. It must have real API integration, persistence, server-side validation and authorization, required business logic, appropriate error handling and tests. Development fixtures are allowed only for development/testing; runtime application data must come from the database.
 
@@ -241,7 +242,7 @@ Keep `docs/progress.md` concise and current. Record:
 - Known issues, blockers and remaining tasks.
 - The next planned task.
 
-Use `docs/additional-change.md` as a decision/change log. Each entry should include the date, affected area, what was missing or changed, the decision, its reason and whether owner approval was required/received.
+Use `docs/additional-change.md` as a decision/change log. Each entry should include the date, affected area, what was missing or changed, the decision, its reason and whether owner approval was required/received. Don't make change log too verbos, only useful information
 
 Make coherent Git commits. After each completed phase, push the commits to the configured GitHub repository. Never commit `.env` files, credentials, generated secrets, database dumps or other sensitive data. Do not force-push or overwrite remote work. Check Git status and resolve conflicts safely.
 
