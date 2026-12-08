@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+    "node": "^24.0.0"
   },
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
@@ -16,14 +16,16 @@
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:setup": "npm run db:migrate:deploy && npm run db:seed"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
+    "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/client": "7.10.1",
     "decimal.js": "^10.6.0",
     "dotenv": "^17.2.3",
-    "@prisma/adapter-mariadb": "7.10.1",
     "lucide-react": "^0.468.0",
     "next": "16.5.1",
     "react": "19.2.9",
@@ -37,7 +39,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
-    "@types/node": "^22.19.0",
+    "@types/node": "^24.19.4",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "autoprefixer": "^10.4.22",
@@ -46,6 +48,7 @@
     "postcss": "^8.5.6",
     "prisma": "7.10.1",
     "tailwindcss": "3.4.19",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

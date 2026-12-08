@@ -3,15 +3,47 @@
 ## 2026-12-08 — Project foundation
 
 - **Affected area:** Project structure, frontend/backend boundaries, development tooling.
-- **Missing or changed:** The repository contains no application code and no `docs/database.md`, despite the master prompt and API/UI documents referring to it. The API/UI documents refer to the UI specification as `uiflow.md`; the checked-in file is `docs/ui.md`. Hostinger deployment capabilities have not been verified from this environment.
-- **Decision:** Start with a modular Next.js App Router monolith, strict TypeScript, Tailwind CSS, Zod, React Hook Form, a same-origin `/api/v1` browser API client, Vitest and Playwright. Keep Prisma and database models out of the foundation until the database phase. Track database and hosting verification as phase-two prerequisites. Use `docs/ui.md` as the existing UI specification without renaming or editing source requirements.
-- **Reason:** This follows the master prompt's preferred stack and dependency boundaries while avoiding invented database schema or unsupported hosting assumptions.
-- **Owner approval:** Not required for technical structure; no business behaviour changed. Hosting/database choices remain unverified and must be confirmed before relying on them.
+- **Missing or changed:** The repository initially had no application code or `docs/database.md`; the API/UI documents used an inconsistent UI spec filename. Hostinger deployment capabilities were unverified.
+- **Decision:** Start with a modular Next.js App Router monolith, strict TypeScript, Tailwind CSS, Zod, React Hook Form, a same-origin `/api/v1` browser API client, Vitest and Playwright. Keep Prisma and database models out of the foundation until the database phase. Use the checked-in `docs/ui.md` without renaming or editing source specifications.
+- **Reason:** Follow the master prompt's preferred stack and dependency boundaries while avoiding invented database schema or unsupported hosting assumptions.
+- **Owner approval:** Not required for technical structure; no business behaviour changed.
 
 ## 2026-12-08 — Database phase started
 
 - **Affected area:** Database specification, Prisma schema, money domain utility.
-- **Missing or changed:** The database guide was published on `main` at `aff585d` and copied into this branch. The guide prefers MySQL 8.0 but requires confirming Hostinger's actual MySQL version. This environment has no local MySQL/MariaDB server, and Prisma's native schema engine download host is not reachable here.
-- **Decision:** Use Prisma ORM 7.10.1 with the MariaDB driver adapter for MySQL, and model the specified relational schema using unsigned internal IDs, opaque 26-character public IDs, `DECIMAL` money, UTC `DATETIME(3)`, and InnoDB-compatible relations. A 61-model schema draft now covers the guide's business entities. Validate the schema with Prisma's WASM validator available from npm, but do not generate/deploy migrations or claim database acceptance until the native migration engine and a disposable MySQL 8-compatible test database are available.
-- **Reason:** Prisma 7 requires Node.js `^20.19`, `^22.12`, or `>=24` (current local Node is 22.22.3) and a driver adapter for MySQL. This avoids introducing a legacy Prisma setup while keeping the database target explicit. Financial weighted-average cost uses `decimal.js`. `package.json` also pins the compatible Effect 3 dependency at `^3.22.6` to remediate the Prisma CLI's transitive security advisory; `npm audit` reports zero vulnerabilities.
-- **Owner approval:** Not required for the technical schema mapping; no business rule was intentionally changed. Hostinger runtime/MySQL version, database privileges, collation and scheduled-task capabilities are still unverified. One technical difference from the source guide is the use of the Prisma 7 `prisma-client` generator output under `src/generated/prisma`.
+- **Missing or changed:** The database guide was published on `main` at `aff585d` and copied into this branch. Owner later clarified Hostinger uses MariaDB; its provisioned release remains unconfirmed. This environment has no MariaDB server, and Prisma's native schema engine download host is unreachable here.
+- **Decision:** Use Prisma ORM 7.10.1 with `@prisma/adapter-mariadb` and Prisma's MySQL connector. Model the specified relational schema using unsigned internal IDs, opaque 26-character public IDs, `DECIMAL` money, UTC `DATETIME(3)`, and InnoDB-compatible relations. The 61-model schema draft passed Prisma WASM structural validation. No migration has been generated/deployed or accepted pending native migration engine availability and disposable MariaDB validation.
+- **Reason:** Prisma 7 uses the selected adapter for MariaDB/MySQL. Weighted-average cost uses `decimal.js`; `effect` is pinned at `^3.22.6` to address the Prisma CLI's transitive security advisory.
+- **Owner approval:** No business rule changed. Hostinger runtime/MariaDB version, privileges, collation and scheduled-task capabilities remain unverified. Prisma 7's `prisma-client` output is under `src/generated/prisma`.
+
+## 2026-12-08 — Hosting platform clarification
+
+- **Affected area:** Database platform and supported Node.js target.
+- **Missing or changed:** Owner confirmed Hostinger provisions MariaDB and authorized current stable compatible choices. The previous implementation edited `docs/database.md` and selected Node.js 26.14.0.
+- **Decision:** Owner confirmation still governs the implementation's MariaDB adapter. On refresh of the project master prompt from `origin/main` commit `2072181`, the prompt explicitly requires Node.js 24 and forbids modifying `docs/master-prompt.md`, `docs/database.md`, `docs/ui.md`, and `docs/api.md`; those source documents are preserved. Set `.nvmrc` to Node.js 24.23.0, support Node 24 only, and use Node 24 type definitions. MariaDB 13.1.2 remains an untested development compatibility target, not a claim about Hostinger's provisioned release.
+- **Reason:** Follow the refreshed source-of-truth constraints and the owner's explicit MariaDB clarification without rewriting protected specifications.
+- **Owner approval:** MariaDB and current stable technical choices were explicitly approved; Node 24 follows the refreshed master prompt. No business rule changed.
+
+## 2026-12-08 — Continue after environment-blocked validation
+
+- **Affected area:** Phase sequencing and verification workflow.
+- **Missing or changed:** The refreshed master prompt says environment-blocked tests should be recorded and work should continue, rather than stopping at the blocker.
+- **Decision:** Keep Phase 2's native Prisma migration and MariaDB verification outstanding in `docs/progress.md`, and proceed with independent Phase 3 backend foundation tasks. Do not claim those blocked checks passed.
+- **Reason:** Apply the updated instruction while preserving honest verification status and the existing module/API order.
+- **Owner approval:** The latest master prompt is the source of the instruction; no business behaviour changed.
+
+## 2026-12-08 — Authentication foundation
+
+- **Affected area:** Login, sessions, API error handling and database access boundary.
+- **Missing or changed:** The API contract requires secure same-origin session cookies and server-side session revocation; no backend routes or infrastructure existed.
+- **Decision:** Add server-only Prisma/MariaDB client construction, standardized request-ID/error envelopes, login/me/logout routes, scrypt password verification, random 256-bit session tokens stored only as SHA-256 digests, an eight-hour session lifetime, HttpOnly/SameSite=Lax cookies, same-origin checks for auth writes, server-side permission/store-scope guards, and protected role/permission/user listing endpoints. Add an idempotent initial seed with an Administrator account only when deployment supplies explicit environment credentials; no defaults are used. Keep rate limiting, invitation email delivery, detailed security audit records, password-reset recovery, role duplicate/delete and user edit/status flows, and MariaDB-backed integration validation outstanding. Role create/update and user create now use idempotency records; update uses optimistic version checking. User creation uses the API's temporary-password option and forces a password change through the `mustChangePassword` schema field.
+- **Reason:** Establish a real database-backed authentication boundary without exposing credentials, trusting client-supplied identities, or adding an unsupported service. Session duration and cookie attributes are technical defaults pending deployment verification.
+- **Owner approval:** Not required for the technical foundation; no business rules changed. Integration cannot be claimed until a disposable MariaDB target is available.
+
+## 2026-12-08 — Localisation settings and store lifecycle
+
+- **Affected area:** `GET/PATCH /settings/localisation`, store detail/update/activation/deactivation APIs.
+- **Missing or changed:** Source specifications require selectable date/number formats and fixed BDT/Asia-Dhaka values, but do not enumerate format choices. Store lifecycle routes require preventing a zero-active-store state.
+- **Decision:** Provide a bounded date-format set (including the source default) and Intl locale choices `en-BD`, `en-IN`, and `de-DE`; persist the selected number locale in the existing `BusinessSettings.settingsJson` without changing the Prisma schema. Keep currency and timezone non-editable. Store mutations use version checks, idempotency, audit records, and row locking around the last-active-store check.
+- **Reason:** Implement the stated configuration workflows without accepting arbitrary formatter input or modifying protected specifications. The choices are an implementation detail and can be revised if the product owner specifies a different supported set.
+- **Owner approval:** No business rule changed; format option selection remains an implementation default pending product-specific preference.

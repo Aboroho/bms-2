@@ -208,6 +208,7 @@ model User {
   roleId              BigInt               @map("role_id") @db.UnsignedBigInt
   primaryStoreId      BigInt?              @map("primary_store_id") @db.UnsignedBigInt
   status              UserStatus           @default(active)
+  mustChangePassword  Boolean              @default(false) @map("must_change_password")
   lastLoginAt         DateTime?            @map("last_login_at") @db.DateTime(3)
   createdAt           DateTime             @default(now()) @map("created_at") @db.DateTime(3)
   createdById         BigInt?              @map("created_by") @db.UnsignedBigInt

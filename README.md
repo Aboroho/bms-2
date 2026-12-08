@@ -1,6 +1,6 @@
 # Shoes & Bags Business Management System
 
-A single-business, multi-store operations system. The repository currently contains the project specifications and the initial Next.js 16 App Router foundation; feature workflows and persistence have not yet been implemented.
+A single-business, multi-store operations system. The repository contains the project specifications, a Next.js 16 App Router foundation, and initial persisted authentication endpoints; broader business workflows and database migration verification are still in progress.
 
 ## Architecture
 
@@ -13,14 +13,15 @@ A single-business, multi-store operations system. The repository currently conta
 
 Dependency direction: UI features call the HTTP API through `src/frontend/lib/api-client`; route handlers delegate to application services; application services depend on domain rules and infrastructure abstractions; domain code must not import React, Next.js, HTTP or Prisma. Prisma models are in `prisma/schema.prisma`; future persistence access belongs only in server-side infrastructure. Financial rules use exact Decimal arithmetic.
 
-The initial schema draft covers 61 models across configuration/access control, catalog, inventory, purchasing, customers, orders, courier events, returns, exchanges, refunds, courier payments, audit and settings. Database migrations and live database operations are not yet verified against an available MySQL server.
+The initial schema draft covers 61 models across configuration/access control, catalog, inventory, purchasing, customers, orders, courier events, returns, exchanges, refunds, courier payments, audit and settings. Database migrations and live database operations are not yet verified against an available MariaDB server.
 
 ## Local development
 
-Requires Node.js `^20.19.0`, `^22.12.0`, or `>=24.0.0` and npm (Prisma 7 requirement). Run:
+The configured runtime is Node.js 24.23.0, matching the project master prompt. Run:
 
 ```sh
 npm install
+npm run db:generate
 npm run dev
 ```
 
@@ -38,4 +39,4 @@ The `dev` and `start` commands bind to `0.0.0.0` for preview/deployment environm
 
 ## Configuration and deployment status
 
-No credentials or environment-specific values belong in Git. `DATABASE_URL` is parsed server-side when configured; `.env.example` contains no secret values. Before deploying or applying migrations, verify Hostinger's actual Node.js/Next.js, MySQL version, collation and scheduled-task capabilities. Track that verification in `docs/progress.md` and `docs/additional-change.md`.
+No credentials or environment-specific values belong in Git. `DATABASE_URL` is parsed server-side when configured; `.env.example` contains only commented setup-variable names. After a migration has been generated, reviewed and validated against a disposable MariaDB database, `npm run db:setup` applies migrations and runs the idempotent initial seed. First setup requires explicit `BUSINESS_NAME` and `BOOTSTRAP_ADMIN_*` environment values; there are no fallback credentials. Before deployment, verify Hostinger's actual Node.js/Next.js, MariaDB version, collation and scheduled-task capabilities.

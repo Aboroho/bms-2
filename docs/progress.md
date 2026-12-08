@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phase 2 — Database: in progress.** The database guide has now been incorporated from `main`; schema draft and domain arithmetic are started. No migration has been generated or applied. Phases 3–4 are not complete.
+**Phase 3 — Backend: started (foundation).** The refreshed master prompt was fetched from `origin/main` commit `2072181`. Its new instruction says to record environment-blocked tests and continue; migration tooling/database verification remains recorded as incomplete, and backend foundation work is proceeding rather than treating that blocker as a stop. Phases 2 and 3 are not complete; Phase 4 has not started.
 
 ## Completed work
 
@@ -11,45 +11,52 @@
 - Established strict TypeScript / Next.js App Router foundation, modular frontend/backend/shared-contract structure and same-origin API client.
 - Added Tailwind CSS, Zod, React Hook Form, Vitest, Playwright and server-side environment validation.
 - Added a starter foundation screen with no fabricated business data.
-- Phase 1 checks passed in the previous turn; deployment capability verification remains open.
+- Phase 1 checks passed; deployment capability verification remains open.
 
-### Phase 2 — Database (partial)
+### Phase 2 — Database (partial; outstanding validation logged)
 
-- Added `docs/database.md` from `origin/main` commit `aff585d` without switching branches.
-- Added a Prisma 7.10.1 schema draft with 61 models and 15 enums covering setup/access control, catalog, inventory, purchasing, customers/orders, courier, returns/exchanges, refunds, payments, warnings, audit and settings.
-- Added a Prisma config and explicit database scripts; no fallback database URL or credentials are supplied.
-- Added exact Decimal money and weighted-average-cost functions with unit tests, following BP-19 and the database guide's decimal rules.
-- Used Prisma's WASM schema validator/formatter via npm packages to validate the schema structure and generate its DMMF: **61 models and 15 enums passed validation**.
+- Added the authoritative database guide from `main` commit `aff585d`; source specifications are now left unchanged per the refreshed master prompt.
+- Added Prisma 7.10.1 schema draft with 61 models and 15 enums, Prisma config/database scripts, an idempotent `prisma/seed.ts` initial setup for business settings, the Administrator role, permission catalogue, and an environment-supplied first admin, plus Decimal money/weighted-average-cost utility. Added `User.mustChangePassword` to support the specified forced reset after a temporary password. `db:seed` and `db:setup` scripts are present; the seed has not been run against a database, and the latest schema/client change was generated through the in-process generator only; native migration generation remains unavailable.
+- Prisma WASM structural validation passed (61 models, 15 enums); the Prisma Client was generated with the in-process generator.
+- No migration SQL has been produced or reviewed, and no MariaDB connection/integration test has run. `binaries.prisma.sh` is unreachable from this environment; `npm run db:validate`, `npm run db:generate`, and migration generation through the Prisma CLI fail while fetching its native engine. Direct WASM diff attempts crashed. Record this as outstanding and continue the next independent backend step as required by the refreshed master prompt.
+- Hostinger's exact MariaDB release/collation/privileges and deployment capabilities are unconfirmed.
+
+### Phase 3 — Backend (foundation in progress)
+
+- Added a server-only Prisma Client factory using `@prisma/adapter-mariadb`, with no embedded/fallback credentials.
+- Added shared API transport helpers for success/error envelopes, request IDs, status mapping, and sanitized unexpected-error responses.
+- Added scrypt password hashing/verification, opaque random session tokens stored only as SHA-256 digests, persistent session lookup/revocation, and `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, and `POST /auth/change-password` routes. Login requires same-origin requests and uses an HttpOnly, SameSite=Lax cookie; temporary-password users must change it before protected operations.
+- Added server-side permission/store-scope guards and a protected-route wrapper that injects the authenticated user and request ID. Cross-store reads are allowed only through the explicit inventory-read guard; writes and ordinary reads require assignment, while the fixed Administrator role has all-store scope.
+- Added a permission catalogue based on UI Appendix A, role/permission query services, and protected `GET /admin/permissions`, paginated/detail `GET /admin/roles`, filtered/paginated `GET /admin/users`, and authenticated `GET /stores` endpoints. Added idempotent `POST /admin/roles`, versioned/idempotent `PATCH /admin/roles/{roleId}`, duplicate/delete role actions, `POST /admin/users`, and `POST /stores`; role/user/store mutations are audited and idempotent. User creation uses temporary passwords, role/store/employee validation, and forced-password-change state; responses omit password hashes and temporary passwords.
+- Added protected user detail and versioned edit/status routes plus sign-out-everywhere. User updates validate role/store assignments and unique identifiers, revoke sessions on deactivation, prevent self role changes, and block deactivation/removal of the final active Administrator. Sign-out-everywhere is idempotent and audited.
+- Added protected `GET`/`PATCH /settings/business`. Profile changes are versioned, idempotent, and audited; logo media IDs are validated, while the fixed BDT currency and Asia/Dhaka timezone are read-only.
+- Added store detail, update, activation, and deactivation routes. Updates are versioned, idempotent, and audited; store codes are normalized, duplicate codes are rejected, and transaction locking prevents deactivating the final active store. Non-administrators can only read active stores assigned to them.
+- Added protected localisation read/update routes. Date and number formats are restricted to explicit supported choices, versioned, idempotent, and audited; currency and timezone remain fixed.
+- Added versioned, audited, idempotent admin-assisted password reset using a temporary password; it forces password change and revokes existing sessions without returning or logging the credential. Public self-service recovery remains disabled until a secure email delivery provider is configured.
+- Added unit coverage for password/session and bootstrap primitives, origin checks, authorization guards, protected-route enforcement, list-query validation, bounded request bodies, standard envelopes, business/localisation settings and user/role/store/reset routes, and unexpected-error redaction. Database-backed route/service integration has not run because no test MariaDB is available.
 
 ## Architecture and decisions
 
-- Frontend-to-backend traffic remains HTTP-only through `src/frontend/lib/api-client`; Prisma code is not imported into UI code.
-- Prisma 7 with `@prisma/adapter-mariadb` is selected for the MySQL target. The local runtime is Node 22.22.3; the selected Prisma package requires Node `^20.19`, `^22.12` or `>=24`, now reflected in `package.json`.
-- `decimal.js` is used for weighted average cost and other exact money calculations; Javascript floating-point is not used for financial math.
-- Decisions and deviations are recorded in `docs/additional-change.md`.
-
-## Migrations and database changes
-
-- No migration SQL exists yet; no MySQL database is available in this environment. The Prisma CLI's native schema engine attempted to fetch from `binaries.prisma.sh`, which is not reachable from this sandbox. `npm run db:validate` therefore cannot run here; WASM validation did run successfully.
-- No database connection or migration was run. Do not apply a migration until generated SQL is reviewed and tested against a disposable database matching Hostinger's actual MySQL version.
+- Frontend-to-backend traffic remains HTTP-only through `src/frontend/lib/api-client`; Prisma is server-only.
+- Prisma 7 uses its MySQL connector with `@prisma/adapter-mariadb`, following the owner's MariaDB clarification.
+- Node.js 24.23.0 is pinned in `.nvmrc`, matching the refreshed master prompt; `package.json` supports Node 24 and `@types/node` is on the Node 24 line.
+- `decimal.js` is used for weighted-average-cost and exact money calculations.
+- Do not modify `docs/master-prompt.md`, `docs/database.md`, `docs/ui.md`, or `docs/api.md`; record implementation decisions/deviations in `docs/additional-change.md`.
 
 ## Checks
 
-- `npm run typecheck` — passed.
-- `npm run lint` — passed without warnings.
-- `npm test` — passed (6 tests: API client and exact money/weighted-average-cost tests).
-- `npm run build` — passed (Next.js 16.5.1 production build).
-- `npm audit` — passed, 0 vulnerabilities.
-- Prisma schema WASM validation — passed (61 models, 15 enums).
-- `npm run test:e2e` — still blocked because Chromium is not installed; no browser test is claimed as passing.
+- On Node 24.23.0: `npm run typecheck` passed; `npm run lint` passed; `npm test` passed (53 tests across 18 files).
+- `npm run build` passed, including all 18 dynamic auth/administration/settings/store API routes.
+- `npm audit` passed with 0 vulnerabilities; final `git diff --check` passed.
+- Prisma WASM schema validation passed earlier; native CLI validation/migration generation could not run because the schema engine download failed at TLS connection setup.
+- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npm run test:e2e` — attempted against the existing dev server; the test could not launch because Playwright's Chromium executable is not installed. No E2E pass is claimed; recorded and continuing per the refreshed prompt.
 
-## Blockers and remaining work
+## Remaining work and blockers
 
-- Confirm the Hostinger plan's supported Node.js/Next.js deployment, MySQL version/collation/privileges and scheduled-task capabilities; the database guide prefers MySQL 8.0 but requires confirming the real server.
-- Generate and review the initial migration with Prisma's native engine, then exercise it and transactional repository operations against a disposable matching MySQL database.
-- Review the schema against every explicit FK, immutable-history, idempotency and transaction requirement in `docs/database.md`; add seed/install flow and database integration tests.
-- Complete Phase 2 before backend Phase 3; then implement frontend Phase 4 workflows.
+- Phase 2: generate/review migration when Prisma's native engine is available, test against disposable MariaDB, complete schema-to-guide review and database integration coverage; confirm Hostinger's actual database/runtime privileges and collation.
+- Phase 3: verify auth/admin/settings/store routes and seed against MariaDB when available; configure secure delivery for public self-service account recovery and implement remaining domains in the API contract's dependency order, with cross-cutting idempotency/version/activity requirements.
+- Phase 4: implement the specified frontend workflows only after the backend services and API contracts exist.
 
 ## Next task
 
-Finish the database-schema review, make Prisma CLI/migration generation available in a compatible environment, and test the initial migration against a disposable MySQL target before treating Phase 2 as complete.
+Continue Phase 3 with the remaining API domains in dependency order. Business and localisation settings, store lifecycle routes, and admin-assisted password reset are implemented; public self-service password recovery awaits an email delivery provider. Role/user administration retains version, audit, idempotency, fixed-role, and final-active-Administrator safeguards. Database verification remains pending.
