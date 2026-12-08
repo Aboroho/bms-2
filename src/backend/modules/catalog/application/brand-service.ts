@@ -141,6 +141,7 @@ export async function deleteBrand(brandPublicId: string, actorPublicId: string, 
       return { data: result, status: 200, replayed: false };
     }, { maxWait: 10_000, timeout: 30_000 });
   } catch (error) {
+    if (isForeignKey(error)) throw new BrandCommandError("BRAND_IN_USE");
     if (isUnique(error)) {
       const replay = await db.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
       if (replay) { const result = checkReplay(replay, hash); if (result) return result; }
@@ -150,4 +151,5 @@ export async function deleteBrand(brandPublicId: string, actorPublicId: string, 
   }
 }
 
+function isForeignKey(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "P2003"; }
 function isUnique(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "P2002"; }

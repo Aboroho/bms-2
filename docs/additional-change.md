@@ -58,8 +58,8 @@
 
 ## 2026-12-08 — Catalog classification API foundation
 
-- **Affected area:** Brand and category list/create/update/delete APIs.
+- **Affected area:** Attribute, attribute-value, brand, and category list/create/update/delete APIs.
 - **Missing or changed:** Catalog settings routes were specified but no server-side implementation existed.
-- **Decision:** Add protected, audited and idempotent CRUD for brands and category trees. Enforce optimistic versions, unique names/slugs where specified, parent-cycle prevention, and deletion guards when products or child categories exist. Preserve product-used brand/category records by requiring deactivation rather than deletion.
+- **Decision:** Add protected, audited, idempotent CRUD for attributes/values, brands, and category trees. Enforce optimistic versions, unique generated codes/slugs and per-attribute SKU/value constraints, parent-cycle prevention, color-only swatches, and deletion guards when catalog records are referenced. Preserve product-used records by requiring deactivation rather than deletion.
 - **Reason:** Establish classification data required by products and downstream inventory workflows without allowing historical references to be invalidated.
-- **Owner approval:** No business rules changed; attribute/value and product/variant workflows remain pending.
+- **Owner approval:** No business rules changed; product/variant/media workflows remain pending.

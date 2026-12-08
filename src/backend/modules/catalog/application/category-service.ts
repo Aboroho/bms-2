@@ -137,8 +137,10 @@ export async function deleteCategory(categoryPublicId: string, actorPublicId: st
       return { data: result, status: 200, replayed: false };
     }, { maxWait: 10_000, timeout: 30_000 });
   } catch (error) {
+    if (isForeignKey(error)) throw new CategoryCommandError("CATEGORY_IN_USE");
     if (isUnique(error)) { const result = await db.idempotencyRecord.findUnique({ where: { idempotencyKey: key } }); if (result) { const prior = replay(result, hash); if (prior) return prior; } throw new CategoryCommandError("CONCURRENT_REQUEST"); }
     throw error;
   }
 }
+function isForeignKey(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "P2003"; }
 function isUnique(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "P2002"; }
