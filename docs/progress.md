@@ -18,8 +18,9 @@ Phase 4 — Frontend foundation and first connected workflows (in progress).
 - `npm test`: passed, 4 inventory domain tests.
 - `npm run lint`: passed.
 - `npm audit`: passed with 0 reported vulnerabilities after dependency pin/override.
-- `npm run typecheck`: blocked because Prisma client generation could not run (the Prisma engine host is unreachable); type errors are consequently reported for the missing generated client and inferred Prisma callback types.
+- `npm run typecheck`: blocked because Prisma client generation could not run (the Prisma engine host is unreachable); remaining diagnostics stem from the missing generated client and its Prisma-derived callback types.
 - `prisma validate` / `prisma generate`: attempted; blocked while Prisma CLI attempted to download its schema engine from a host unavailable in this sandbox.
+- `npm run build`: attempted with a placeholder `DATABASE_URL`; blocked at the same Prisma engine download, before Next.js compilation.
 - No database URL or disposable database was provided; migrations, transactions and API persistence have not been executed against MariaDB/MySQL. Local Node is 22.22.3, not the specified Node 24.
 
 ## Remaining work / next tasks
