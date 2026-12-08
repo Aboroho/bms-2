@@ -87,3 +87,11 @@
 - **Decision:** Use `quantitySent` for the Draft line's planned quantity until confirmation; on confirmation revalidate every source Available balance before mutating any row, snapshot Average Cost, deduct On-hand, and place the same units in source-store In Transit. Full receipt clears that In Transit amount and increments destination On-hand. Draft edits replace draft lines; cancel is Draft-only and stock-neutral. All writes are versioned/idempotent, audited, and update append-only movements in the same database transaction. Transfer APIs do not return unit cost snapshots.
 - **Reason:** Implement transfer lifecycle against the existing schema while preserving atomic stock accounting and cost confidentiality.
 - **Owner approval:** No business rule changed. MariaDB locking/concurrency and movement consistency need database-backed integration tests; suppliers, purchases, receiving, and order domains remain pending.
+
+## 2026-12-08 — Supplier management API foundation
+
+- **Affected area:** `GET/POST /suppliers`, `GET/PATCH/DELETE /suppliers/{supplierId}`, and `POST /suppliers/{supplierId}/archive`.
+- **Missing or changed:** Supplier routes were specified but absent. The Prisma `Supplier` model has no `contactPerson` column and does not declare a unique constraint on `name`.
+- **Decision:** Add protected, audited, idempotent supplier search/create/detail/edit/archive/delete operations with optimistic versions, name conflict checks, and purchase-history deletion protection. Recent purchase totals are omitted unless `costs.view` is granted. Do not accept or pretend to persist `contactPerson` until the schema is amended; name uniqueness is checked in the service but still needs a database uniqueness constraint/migration.
+- **Reason:** Implement supplier workflows without changing the authoritative schema draft or silently dropping an accepted field.
+- **Owner approval:** No business rule changed. Database-backed race testing and schema migration review remain pending.
