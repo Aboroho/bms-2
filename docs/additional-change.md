@@ -79,3 +79,11 @@
 - **Decision:** Add authenticated inventory list/summary/valuation, per-variant bucket reads, paginated movement history, adjustment list/detail, and single-variant adjustment posting. The adjustment transaction version-checks a balance, creates/advances a document sequence, writes the adjustment/line/movement/activity/idempotency records atomically, never touches Average Cost, and rejects negative Available unless an Administrator with `inventory.override` supplies a reason. Damaged stock is decrease-only with `write_off_damaged`. Cross-store reads use the explicit inventory read permission; writes enforce assigned-store access.
 - **Reason:** Establish ledger-first inventory primitives without allowing direct balance edits or silently changing cost valuation.
 - **Owner approval:** No business rules changed; MariaDB concurrency behavior still requires database-backed verification. Transfers, purchasing, receiving, and order integrations remain pending.
+
+## 2026-12-08 — Inter-store transfer lifecycle
+
+- **Affected area:** `GET/POST /transfers`, `GET/PATCH /transfers/{transferId}`, and confirm/receive/cancel actions.
+- **Missing or changed:** Transfer APIs were specified but absent. The data model stores a transfer's planned/sent line quantity in `TransferLine.quantitySent` and has no separate draft quantity field.
+- **Decision:** Use `quantitySent` for the Draft line's planned quantity until confirmation; on confirmation revalidate every source Available balance before mutating any row, snapshot Average Cost, deduct On-hand, and place the same units in source-store In Transit. Full receipt clears that In Transit amount and increments destination On-hand. Draft edits replace draft lines; cancel is Draft-only and stock-neutral. All writes are versioned/idempotent, audited, and update append-only movements in the same database transaction. Transfer APIs do not return unit cost snapshots.
+- **Reason:** Implement transfer lifecycle against the existing schema while preserving atomic stock accounting and cost confidentiality.
+- **Owner approval:** No business rule changed. MariaDB locking/concurrency and movement consistency need database-backed integration tests; suppliers, purchases, receiving, and order domains remain pending.
