@@ -56,6 +56,14 @@
 - **Reason:** Complete a coherent UI vertical slice using only existing backend contracts while maintaining the front-end/backend boundary and avoiding sample data.
 - **Owner approval:** No business rules changed; remaining frontend domains are still pending their backend APIs.
 
+## 2026-12-08 — Catalog product read/create API foundation
+
+- **Affected area:** `GET/POST /catalog/products`, `GET /catalog/products/{productId}`, and `GET /catalog/variants/{variantId}`.
+- **Missing or changed:** The catalog API contract specifies product/variant workflows, but no product API service or routes existed.
+- **Decision:** Add protected list, create, and detail endpoints for products, plus variant detail reads. Product creation validates active classification references, creates the configured Cartesian variant combinations (up to 500), validates SKUs and money/discount rules, checks media references, records audit activity, and supports idempotent replay. Product and variant responses omit Purchase Cost and Average Cost unless the caller has `costs.view`. Update/lifecycle/archive/delete actions, variant edits, direct media upload/serving, and stock hints remain pending.
+- **Reason:** Start product implementation after its brand/category/attribute dependencies are available while avoiding unauthorized cost exposure and fabricated inventory data.
+- **Owner approval:** No business rules changed. Product mutation and media scope remains incomplete; database-backed verification is still pending.
+
 ## 2026-12-08 — Catalog classification API foundation
 
 - **Affected area:** Attribute, attribute-value, brand, and category list/create/update/delete APIs.
