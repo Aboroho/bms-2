@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phase 3 — Backend: started (foundation).** The refreshed master prompt was fetched from `origin/main` commit `2072181`. Its new instruction says to record environment-blocked tests and continue; migration tooling/database verification remains recorded as incomplete, and backend foundation work is proceeding rather than treating that blocker as a stop. Phases 2 and 3 are not complete; Phase 4 has not started.
+**Phase 3 — Backend: started (foundation); Phase 4 — Frontend: started.** The refreshed master prompt was fetched from `origin/main` commit `2072181`. Its new instruction says to record environment-blocked tests and continue; migration tooling/database verification remains recorded as incomplete, and work is proceeding rather than treating that blocker as a stop. Phases 2 and 3 remain incomplete; Phase 4 now has the authenticated shell, sign-in/password-change and core administration/settings screens, with the remaining specified workflows still outstanding.
 
 ## Completed work
 
@@ -35,6 +35,13 @@
 - Added versioned, audited, idempotent admin-assisted password reset using a temporary password; it forces password change and revokes existing sessions without returning or logging the credential. Public self-service recovery remains disabled until a secure email delivery provider is configured.
 - Added unit coverage for password/session and bootstrap primitives, origin checks, authorization guards, protected-route enforcement, list-query validation, bounded request bodies, standard envelopes, business/localisation settings and user/role/store/reset routes, and unexpected-error redaction. Database-backed route/service integration has not run because no test MariaDB is available.
 
+### Phase 4 — Frontend (first vertical slice)
+
+- Replaced the foundation landing screen with a responsive authenticated workspace shell, permission-filtered navigation, session checks and sign-out.
+- Added sign-in and forced-password-change screens using the same-origin API client. The sign-in return path is restricted to local paths; public self-service recovery is not advertised while mail delivery is unavailable.
+- Added operational overview, General Settings tabs for business profile/localisation/store management, users list/create/detail/edit/status/password-reset/sign-out actions, and role list/create/duplicate/edit/delete workflows. Forms call the implemented versioned/idempotent APIs; no fabricated business metrics are rendered.
+- Remaining Phase 4 screens still depend on implementation of the corresponding backend domains and API contracts.
+
 ## Architecture and decisions
 
 - Frontend-to-backend traffic remains HTTP-only through `src/frontend/lib/api-client`; Prisma is server-only.
@@ -59,4 +66,4 @@
 
 ## Next task
 
-Continue Phase 3 with the remaining API domains in dependency order. Business and localisation settings, store lifecycle routes, and admin-assisted password reset are implemented; public self-service password recovery awaits an email delivery provider. Role/user administration retains version, audit, idempotency, fixed-role, and final-active-Administrator safeguards. Database verification remains pending.
+Continue the remaining backend domains and expand Phase 4 screens in the API contract's dependency order. The authenticated shell, sign-in/password change, general settings, and user/role administration screens now consume the implemented same-origin APIs. Public self-service password recovery awaits an email delivery provider; MariaDB integration remains pending.

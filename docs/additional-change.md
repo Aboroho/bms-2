@@ -47,3 +47,11 @@
 - **Decision:** Provide a bounded date-format set (including the source default) and Intl locale choices `en-BD`, `en-IN`, and `de-DE`; persist the selected number locale in the existing `BusinessSettings.settingsJson` without changing the Prisma schema. Keep currency and timezone non-editable. Store mutations use version checks, idempotency, audit records, and row locking around the last-active-store check.
 - **Reason:** Implement the stated configuration workflows without accepting arbitrary formatter input or modifying protected specifications. The choices are an implementation detail and can be revised if the product owner specifies a different supported set.
 - **Owner approval:** No business rule changed; format option selection remains an implementation default pending product-specific preference.
+
+## 2026-12-08 — Phase 4 administration/settings vertical slice
+
+- **Affected area:** Sign-in, authenticated workspace shell, general settings, user administration and role administration screens.
+- **Missing or changed:** Backend foundation APIs exist for auth, settings, users, roles, and stores, but there was no functional frontend and the root route was only a foundation placeholder.
+- **Decision:** Replace the placeholder with an authenticated overview and responsive permission-filtered workspace navigation; add sign-in and forced-password-change pages and screens for business/localisation/store settings, users, and roles. Screens use the same-origin API client and do not fabricate unavailable business metrics. Do not advertise public self-service password recovery until a delivery provider is configured.
+- **Reason:** Complete a coherent UI vertical slice using only existing backend contracts while maintaining the front-end/backend boundary and avoiding sample data.
+- **Owner approval:** No business rules changed; remaining frontend domains are still pending their backend APIs.

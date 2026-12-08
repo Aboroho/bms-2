@@ -5,10 +5,9 @@ import type { AuthenticatedUser } from "@/backend/modules/access-control/applica
 export async function listVisibleStores(user: AuthenticatedUser) {
   const assignedStoreIds = user.assignedStores.map(({ id }) => id);
   const stores = await getDatabase().store.findMany({
-    where: {
-      status: "active",
-      ...(user.role.name === "Administrator" ? {} : { publicId: { in: assignedStoreIds } }),
-    },
+    where: user.role.name === "Administrator"
+      ? {}
+      : { status: "active", publicId: { in: assignedStoreIds } },
     orderBy: { name: "asc" },
     select: {
       publicId: true,
