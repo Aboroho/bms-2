@@ -9,4 +9,5 @@ test-results/
 *.log
 *.tsbuildinfo
 /AGENTS.md
+/src/generated/prisma/
 .DS_Store

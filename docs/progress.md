@@ -2,42 +2,54 @@
 
 ## Current phase
 
-**Phase 1 — Project structure: foundation scaffold complete; deployment verification pending.** Phases 2–4 are not complete.
+**Phase 2 — Database: in progress.** The database guide has now been incorporated from `main`; schema draft and domain arithmetic are started. No migration has been generated or applied. Phases 3–4 are not complete.
 
-## Delivered
+## Completed work
 
-- Established strict TypeScript Next.js App Router foundation with a modular frontend/backend/shared-contract layout and dependency rules documented in `README.md`.
-- Added a centralized same-origin API client with typed success/error handling and support for explicit idempotency keys.
-- Added lazy, server-only Zod environment validation; no credentials or database values are committed.
-- Added Tailwind CSS, React Hook Form/Zod resolver, Vitest and Playwright project setup.
-- Added an initial non-data-bearing foundation screen and focused API-client unit tests plus a browser smoke test.
-- Recorded decisions and specification gaps in `docs/additional-change.md`.
+### Phase 1 — Project structure
+
+- Established strict TypeScript / Next.js App Router foundation, modular frontend/backend/shared-contract structure and same-origin API client.
+- Added Tailwind CSS, Zod, React Hook Form, Vitest, Playwright and server-side environment validation.
+- Added a starter foundation screen with no fabricated business data.
+- Phase 1 checks passed in the previous turn; deployment capability verification remains open.
+
+### Phase 2 — Database (partial)
+
+- Added `docs/database.md` from `origin/main` commit `aff585d` without switching branches.
+- Added a Prisma 7.10.1 schema draft with 61 models and 15 enums covering setup/access control, catalog, inventory, purchasing, customers/orders, courier, returns/exchanges, refunds, payments, warnings, audit and settings.
+- Added a Prisma config and explicit database scripts; no fallback database URL or credentials are supplied.
+- Added exact Decimal money and weighted-average-cost functions with unit tests, following BP-19 and the database guide's decimal rules.
+- Used Prisma's WASM schema validator/formatter via npm packages to validate the schema structure and generate its DMMF: **61 models and 15 enums passed validation**.
 
 ## Architecture and decisions
 
-- Frontend features communicate with the backend only through `/api/v1` HTTP calls; no Prisma or database code is present.
-- Domain/application/infrastructure boundaries are planned per business capability and documented in the README. Avoid empty modules until their code is implemented.
-- The repository's `docs/ui.md` is used as the UI source; other docs refer to it as `uiflow.md`.
+- Frontend-to-backend traffic remains HTTP-only through `src/frontend/lib/api-client`; Prisma code is not imported into UI code.
+- Prisma 7 with `@prisma/adapter-mariadb` is selected for the MySQL target. The local runtime is Node 22.22.3; the selected Prisma package requires Node `^20.19`, `^22.12` or `>=24`, now reflected in `package.json`.
+- `decimal.js` is used for weighted average cost and other exact money calculations; Javascript floating-point is not used for financial math.
+- Decisions and deviations are recorded in `docs/additional-change.md`.
 
 ## Migrations and database changes
 
-None. `docs/database.md` is missing and Prisma has not been added. No Hostinger capability has been assumed or verified.
+- No migration SQL exists yet; no MySQL database is available in this environment. The Prisma CLI's native schema engine attempted to fetch from `binaries.prisma.sh`, which is not reachable from this sandbox. `npm run db:validate` therefore cannot run here; WASM validation did run successfully.
+- No database connection or migration was run. Do not apply a migration until generated SQL is reviewed and tested against a disposable database matching Hostinger's actual MySQL version.
 
 ## Checks
 
 - `npm run typecheck` — passed.
 - `npm run lint` — passed without warnings.
-- `npm test` — passed (3 API-client tests).
+- `npm test` — passed (6 tests: API client and exact money/weighted-average-cost tests).
 - `npm run build` — passed (Next.js 16.5.1 production build).
 - `npm audit` — passed, 0 vulnerabilities.
-- `npm run test:e2e` — attempted but blocked: Chromium is not installed in the environment. The Playwright test is present but is not claimed as passing.
+- Prisma schema WASM validation — passed (61 models, 15 enums).
+- `npm run test:e2e` — still blocked because Chromium is not installed; no browser test is claimed as passing.
 
 ## Blockers and remaining work
 
-- Verify Hostinger-supported Node.js/Next.js deployment, MySQL version and scheduled-task capabilities before relying on those capabilities.
-- Reconcile the absent `docs/database.md`; derive and document schema decisions from the policy/API contract without changing business rules.
-- Phase 2 database implementation; Phase 3 backend; Phase 4 frontend workflows.
+- Confirm the Hostinger plan's supported Node.js/Next.js deployment, MySQL version/collation/privileges and scheduled-task capabilities; the database guide prefers MySQL 8.0 but requires confirming the real server.
+- Generate and review the initial migration with Prisma's native engine, then exercise it and transactional repository operations against a disposable matching MySQL database.
+- Review the schema against every explicit FK, immutable-history, idempotency and transaction requirement in `docs/database.md`; add seed/install flow and database integration tests.
+- Complete Phase 2 before backend Phase 3; then implement frontend Phase 4 workflows.
 
 ## Next task
 
-Verify Hostinger's supported Node.js/Next.js and MySQL versions, then settle and record database schema guidance before Phase 2 implementation. Keep the E2E browser limitation visible until Chromium is available.
+Finish the database-schema review, make Prisma CLI/migration generation available in a compatible environment, and test the initial migration against a disposable MySQL target before treating Phase 2 as complete.

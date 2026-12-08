@@ -11,11 +11,13 @@ A single-business, multi-store operations system. The repository currently conta
 - `src/shared/contracts/` — safe transport-level types only; never database or domain entities.
 - `tests/` — Vitest unit/integration tests and Playwright end-to-end tests.
 
-Dependency direction: UI features call the HTTP API through `src/frontend/lib/api-client`; route handlers delegate to application services; application services depend on domain rules and infrastructure abstractions; domain code must not import React, Next.js, HTTP or Prisma. Prisma is not installed until the database phase.
+Dependency direction: UI features call the HTTP API through `src/frontend/lib/api-client`; route handlers delegate to application services; application services depend on domain rules and infrastructure abstractions; domain code must not import React, Next.js, HTTP or Prisma. Prisma models are in `prisma/schema.prisma`; future persistence access belongs only in server-side infrastructure. Financial rules use exact Decimal arithmetic.
+
+The initial schema draft covers 61 models across configuration/access control, catalog, inventory, purchasing, customers, orders, courier events, returns, exchanges, refunds, courier payments, audit and settings. Database migrations and live database operations are not yet verified against an available MySQL server.
 
 ## Local development
 
-Requires Node.js and npm. Run:
+Requires Node.js `^20.19.0`, `^22.12.0`, or `>=24.0.0` and npm (Prisma 7 requirement). Run:
 
 ```sh
 npm install
@@ -36,4 +38,4 @@ The `dev` and `start` commands bind to `0.0.0.0` for preview/deployment environm
 
 ## Configuration and deployment status
 
-No credentials or environment-specific values belong in Git. `DATABASE_URL` is parsed server-side when configured; database access is not implemented yet. Before database or deployment work, verify the actual Hostinger Node.js, Next.js, MySQL version and scheduled-task capabilities. That verification and the missing database design document are tracked in `docs/progress.md` and `docs/additional-change.md`.
+No credentials or environment-specific values belong in Git. `DATABASE_URL` is parsed server-side when configured; `.env.example` contains no secret values. Before deploying or applying migrations, verify Hostinger's actual Node.js/Next.js, MySQL version, collation and scheduled-task capabilities. Track that verification in `docs/progress.md` and `docs/additional-change.md`.
