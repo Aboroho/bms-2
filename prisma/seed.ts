@@ -26,6 +26,11 @@ async function main() {
       ['wrong_size', 'Wrong size'], ['wrong_item', 'Wrong item received'], ['quality_issue', 'Product quality issue'], ['courier_return', 'Returned by courier'], ['other', 'Other'],
     ] as const;
     for (const [index, [code, label]] of returnReasons.entries()) await db.settingOption.upsert({ where: { settingGroup_code: { settingGroup: 'return_reasons', code } }, update: { label, sortOrder: index }, create: { settingGroup: 'return_reasons', code, label, sortOrder: index } });
+    const refundOptions = [
+      ...([['cash', 'Cash'], ['bkash', 'bKash'], ['nagad', 'Nagad'], ['bank_transfer', 'Bank transfer'], ['other', 'Other']] as const).map(([code, label], index) => ({ group: 'refund_methods', code, label, index })),
+      ...([['returned_item', 'Returned item'], ['price_adjustment', 'Price adjustment'], ['exchange_settlement', 'Exchange settlement'], ['other', 'Other']] as const).map(([code, label], index) => ({ group: 'refund_reasons', code, label, index })),
+    ];
+    for (const option of refundOptions) await db.settingOption.upsert({ where: { settingGroup_code: { settingGroup: option.group, code: option.code } }, update: { label: option.label, sortOrder: option.index }, create: { settingGroup: option.group, code: option.code, label: option.label, sortOrder: option.index } });
     for (const key of permissions) await db.permission.upsert({ where: { key }, update: {}, create: { key, label: key.replaceAll('.', ' ').replaceAll('_', ' ') } });
     const role = await db.role.upsert({ where: { name: 'Administrator' }, update: { isSystem: true }, create: { name: 'Administrator', description: 'Full system access', isSystem: true } });
     for (const permission of await db.permission.findMany()) await db.rolePermission.upsert({ where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } }, update: {}, create: { roleId: role.id, permissionId: permission.id } });

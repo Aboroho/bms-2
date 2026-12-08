@@ -728,3 +728,121 @@ CREATE TABLE `return_inspection_lines` (
   CONSTRAINT `return_inspection_lines_return_line_id_fkey` FOREIGN KEY (`return_line_id`) REFERENCES `return_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `return_inspection_lines_order_line_id_fkey` FOREIGN KEY (`order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `exchange_selections` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `original_order_id` INT UNSIGNED NOT NULL,
+  `created_by` INT UNSIGNED NOT NULL,
+  `status` ENUM('OPEN','CONSUMED','EXPIRED','CANCELLED') NOT NULL DEFAULT 'OPEN',
+  `expires_at` DATETIME(3) NOT NULL,
+  `consumed_by_order_id` INT UNSIGNED NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `consumed_at` DATETIME(3) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `exchange_selections_public_id_key` (`public_id`),
+  KEY `exchange_selections_original_order_id_status_expires_at_idx` (`original_order_id`, `status`, `expires_at`),
+  CONSTRAINT `exchange_selections_original_order_id_fkey` FOREIGN KEY (`original_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_selections_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_selections_consumed_by_order_id_fkey` FOREIGN KEY (`consumed_by_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `exchange_selection_lines` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `selection_id` INT UNSIGNED NOT NULL,
+  `original_order_line_id` INT UNSIGNED NOT NULL,
+  `quantity` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `exchange_selection_lines_original_order_line_id_idx` (`original_order_line_id`),
+  CONSTRAINT `exchange_selection_lines_selection_id_fkey` FOREIGN KEY (`selection_id`) REFERENCES `exchange_selections` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_selection_lines_original_order_line_id_fkey` FOREIGN KEY (`original_order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `exchange_order_links` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `original_order_id` INT UNSIGNED NOT NULL,
+  `exchange_order_id` INT UNSIGNED NOT NULL,
+  `original_order_line_id` INT UNSIGNED NOT NULL,
+  `quantity` INT UNSIGNED NOT NULL,
+  `status` ENUM('PROCESSING','EXCHANGED','REVERTED') NOT NULL DEFAULT 'PROCESSING',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `created_by` INT UNSIGNED NOT NULL,
+  `completed_at` DATETIME(3) NULL,
+  `reverted_at` DATETIME(3) NULL,
+  `revert_reason` VARCHAR(500) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `exchange_order_links_public_id_key` (`public_id`),
+  KEY `exchange_order_links_original_order_id_idx` (`original_order_id`),
+  KEY `exchange_order_links_exchange_order_id_idx` (`exchange_order_id`),
+  KEY `exchange_order_links_original_order_line_id_idx` (`original_order_line_id`),
+  CONSTRAINT `exchange_order_links_original_order_id_fkey` FOREIGN KEY (`original_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_order_links_exchange_order_id_fkey` FOREIGN KEY (`exchange_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_order_links_original_order_line_id_fkey` FOREIGN KEY (`original_order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_order_links_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `returns` ADD COLUMN `return_type` ENUM('CUSTOMER_RETURN','EXCHANGE_GOODS') NOT NULL DEFAULT 'CUSTOMER_RETURN' AFTER `reason_code`;
+
+CREATE TABLE `exchange_goods_receipts` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `exchange_order_link_id` INT UNSIGNED NOT NULL,
+  `return_id` INT UNSIGNED NOT NULL,
+  `return_line_id` INT UNSIGNED NOT NULL,
+  `original_order_id` INT UNSIGNED NOT NULL,
+  `original_order_line_id` INT UNSIGNED NOT NULL,
+  `store_id` INT UNSIGNED NOT NULL,
+  `quantity_received` INT UNSIGNED NOT NULL,
+  `received_at` DATETIME(3) NOT NULL,
+  `received_by` INT UNSIGNED NOT NULL,
+  `status` ENUM('PENDING_INSPECTION','INSPECTED','REVERSED') NOT NULL DEFAULT 'PENDING_INSPECTION',
+  `reversed_at` DATETIME(3) NULL,
+  `reversed_by` INT UNSIGNED NULL,
+  `reversal_reason` VARCHAR(500) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `exchange_goods_receipts_public_id_key` (`public_id`),
+  UNIQUE KEY `exchange_goods_receipts_return_line_id_key` (`return_line_id`),
+  KEY `exchange_goods_receipts_original_order_id_idx` (`original_order_id`),
+  KEY `exchange_goods_receipts_original_order_line_id_idx` (`original_order_line_id`),
+  CONSTRAINT `exchange_goods_receipts_exchange_order_link_id_fkey` FOREIGN KEY (`exchange_order_link_id`) REFERENCES `exchange_order_links` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_return_id_fkey` FOREIGN KEY (`return_id`) REFERENCES `returns` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_return_line_id_fkey` FOREIGN KEY (`return_line_id`) REFERENCES `return_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_original_order_id_fkey` FOREIGN KEY (`original_order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_original_order_line_id_fkey` FOREIGN KEY (`original_order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_store_id_fkey` FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_received_by_fkey` FOREIGN KEY (`received_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `exchange_goods_receipts_reversed_by_fkey` FOREIGN KEY (`reversed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `refunds` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` VARCHAR(30) NOT NULL,
+  `refund_number` VARCHAR(40) NOT NULL,
+  `order_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(14,2) NOT NULL,
+  `refund_date` DATETIME(3) NOT NULL,
+  `method` VARCHAR(40) NOT NULL,
+  `reason_code` VARCHAR(60) NOT NULL,
+  `note` VARCHAR(500) NULL,
+  `linked_order_line_id` INT UNSIGNED NULL,
+  `status` ENUM('RECORDED','VOIDED') NOT NULL DEFAULT 'RECORDED',
+  `override_limit` BOOLEAN NOT NULL DEFAULT FALSE,
+  `override_reason` VARCHAR(500) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `created_by` INT UNSIGNED NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  `updated_by` INT UNSIGNED NULL,
+  `version` INT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `refunds_public_id_key` (`public_id`),
+  UNIQUE KEY `refunds_refund_number_key` (`refund_number`),
+  KEY `refunds_order_id_refund_date_idx` (`order_id`, `refund_date`),
+  KEY `refunds_order_id_status_idx` (`order_id`, `status`),
+  CONSTRAINT `refunds_order_id_fkey` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `refunds_linked_order_line_id_fkey` FOREIGN KEY (`linked_order_line_id`) REFERENCES `order_lines` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `refunds_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `refunds_updated_by_fkey` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

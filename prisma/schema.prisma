@@ -103,6 +103,19 @@ enum WarningSeverity {
   WARNING
   CRITICAL
 }
+enum ReturnType {
+  CUSTOMER_RETURN
+  EXCHANGE_GOODS
+}
+enum ExchangeGoodsReceiptStatus {
+  PENDING_INSPECTION
+  INSPECTED
+  REVERSED
+}
+enum RefundStatus {
+  RECORDED
+  VOIDED
+}
 enum ReturnStatus {
   PROCESSING
   RECEIVED
@@ -110,6 +123,17 @@ enum ReturnStatus {
   PARTIALLY_INSPECTED
   INSPECTED
   CANCELLED
+}
+enum ExchangeSelectionStatus {
+  OPEN
+  CONSUMED
+  EXPIRED
+  CANCELLED
+}
+enum ExchangeLinkStatus {
+  PROCESSING
+  EXCHANGED
+  REVERTED
 }
 enum OrderLineStatus {
   PENDING
@@ -168,6 +192,7 @@ model Store {
   outgoingTransfers Transfer[] @relation("TransferSource")
   incomingTransfers Transfer[] @relation("TransferDestination")
   reservations OrderStockReservation[]
+  exchangeGoodsReceipts ExchangeGoodsReceipt[]
   @@map("stores")
 }
 
@@ -221,7 +246,13 @@ model User {
   warningsResolved RecordWarning[] @relation("WarningResolver")
   returnsStarted OrderReturn[] @relation("ReturnStarter")
   returnsReceived OrderReturn[] @relation("ReturnReceiver")
+  exchangeGoodsReceiptsReceived ExchangeGoodsReceipt[] @relation("ExchangeGoodsReceiptReceiver")
+  exchangeGoodsReceiptsReversed ExchangeGoodsReceipt[] @relation("ExchangeGoodsReceiptReverser")
+  refundsCreated Refund[] @relation("RefundCreator")
+  refundsUpdated Refund[] @relation("RefundUpdater")
   inspectionsPerformed ReturnInspection[]
+  exchangeSelectionsCreated ExchangeSelection[] @relation("ExchangeSelectionCreator")
+  exchangeLinksCreated ExchangeOrderLink[] @relation("ExchangeLinkCreator")
   createdAt      DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt      DateTime @updatedAt @db.DateTime(3) @map("updated_at")
   @@index([status, roleId])
@@ -584,6 +615,11 @@ model Order {
   exchangeOriginalOrderId Int? @db.UnsignedInt @map("exchange_original_order_id")
   originalOrder Order? @relation("ExchangeOrders", fields: [exchangeOriginalOrderId], references: [id], onDelete: Restrict)
   exchangeOrders Order[] @relation("ExchangeOrders")
+  originalExchangeSelections ExchangeSelection[] @relation("ExchangeSelectionOriginalOrder")
+  consumedExchangeSelections ExchangeSelection[] @relation("ExchangeSelectionConsumedOrder")
+  exchangeLinksAsOriginal ExchangeOrderLink[] @relation("ExchangeOriginalOrder")
+  exchangeLinksAsNewOrder ExchangeOrderLink[] @relation("ExchangeNewOrder")
+  exchangeGoodsReceipts ExchangeGoodsReceipt[] @relation("ExchangeGoodsReceiptOriginalOrder")
   isExchangeOrder Boolean @default(false) @map("is_exchange_order")
   orderDate   DateTime @db.DateTime(3) @map("order_date")
   version     Int @default(1) @db.UnsignedInt
@@ -592,6 +628,7 @@ model Order {
   revisions OrderLineRevision[]
   statusHistory OrderStatusHistory[]
   returns OrderReturn[]
+  refunds Refund[]
   createdAt   DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt   DateTime @updatedAt @db.DateTime(3) @map("updated_at")
   @@index([storeId, status, orderDate])
@@ -634,6 +671,10 @@ model OrderLine {
   statusHistory OrderStatusHistory[]
   returnLines ReturnLine[]
   inspectionLines ReturnInspectionLine[]
+  exchangeSelections ExchangeSelectionLine[]
+  exchangeLinks ExchangeOrderLink[]
+  exchangeGoodsReceipts ExchangeGoodsReceipt[]
+  refunds Refund[]
   createdAt    DateTime @default(now()) @db.DateTime(3) @map("created_at")
   @@index([orderId])
   @@index([deliveredAt])
@@ -720,6 +761,7 @@ model OrderReturn {
   orderId Int @db.UnsignedInt @map("order_id")
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
   reasonCode String @db.VarChar(60) @map("reason_code")
+  returnType ReturnType @default(CUSTOMER_RETURN) @map("return_type")
   note String? @db.VarChar(500)
   status ReturnStatus @default(PROCESSING)
   startedAt DateTime @default(now()) @db.DateTime(3) @map("started_at")
@@ -730,6 +772,7 @@ model OrderReturn {
   receiver User? @relation("ReturnReceiver", fields: [receivedBy], references: [id], onDelete: Restrict)
   lines ReturnLine[]
   inspections ReturnInspection[]
+  exchangeGoodsReceipts ExchangeGoodsReceipt[]
   createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
   @@index([orderId, createdAt])
   @@map("returns")
@@ -748,6 +791,7 @@ model ReturnLine {
   quantityDamaged Int @default(0) @db.UnsignedInt @map("quantity_damaged")
   reasonCode String? @db.VarChar(60) @map("reason_code")
   inspectionLines ReturnInspectionLine[]
+  exchangeGoodsReceipt ExchangeGoodsReceipt?
   createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
   @@index([orderLineId])
   @@map("return_lines")
@@ -782,6 +826,118 @@ model ReturnInspectionLine {
   createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
   @@index([returnLineId])
   @@map("return_inspection_lines")
+}
+
+model ExchangeSelection {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  originalOrderId Int @db.UnsignedInt @map("original_order_id")
+  originalOrder Order @relation("ExchangeSelectionOriginalOrder", fields: [originalOrderId], references: [id], onDelete: Restrict)
+  createdBy Int @db.UnsignedInt @map("created_by")
+  creator User @relation("ExchangeSelectionCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  status ExchangeSelectionStatus @default(OPEN)
+  expiresAt DateTime @db.DateTime(3) @map("expires_at")
+  consumedByOrderId Int? @db.UnsignedInt @map("consumed_by_order_id")
+  consumedByOrder Order? @relation("ExchangeSelectionConsumedOrder", fields: [consumedByOrderId], references: [id], onDelete: Restrict)
+  lines ExchangeSelectionLine[]
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  consumedAt DateTime? @db.DateTime(3) @map("consumed_at")
+  @@index([originalOrderId, status, expiresAt])
+  @@map("exchange_selections")
+}
+
+model ExchangeSelectionLine {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  selectionId Int @db.UnsignedInt @map("selection_id")
+  selection ExchangeSelection @relation(fields: [selectionId], references: [id], onDelete: Restrict)
+  originalOrderLineId Int @db.UnsignedInt @map("original_order_line_id")
+  originalOrderLine OrderLine @relation(fields: [originalOrderLineId], references: [id], onDelete: Restrict)
+  quantity Int @db.UnsignedInt
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([originalOrderLineId])
+  @@map("exchange_selection_lines")
+}
+
+model ExchangeOrderLink {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  originalOrderId Int @db.UnsignedInt @map("original_order_id")
+  originalOrder Order @relation("ExchangeOriginalOrder", fields: [originalOrderId], references: [id], onDelete: Restrict)
+  exchangeOrderId Int @db.UnsignedInt @map("exchange_order_id")
+  exchangeOrder Order @relation("ExchangeNewOrder", fields: [exchangeOrderId], references: [id], onDelete: Restrict)
+  originalOrderLineId Int @db.UnsignedInt @map("original_order_line_id")
+  originalOrderLine OrderLine @relation(fields: [originalOrderLineId], references: [id], onDelete: Restrict)
+  quantity Int @db.UnsignedInt
+  status ExchangeLinkStatus @default(PROCESSING)
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  createdBy Int @db.UnsignedInt @map("created_by")
+  creator User @relation("ExchangeLinkCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  completedAt DateTime? @db.DateTime(3) @map("completed_at")
+  revertedAt DateTime? @db.DateTime(3) @map("reverted_at")
+  revertReason String? @db.VarChar(500) @map("revert_reason")
+  goodsReceipts ExchangeGoodsReceipt[]
+  @@index([originalOrderId])
+  @@index([exchangeOrderId])
+  @@index([originalOrderLineId])
+  @@map("exchange_order_links")
+}
+
+model ExchangeGoodsReceipt {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  exchangeOrderLinkId Int @db.UnsignedInt @map("exchange_order_link_id")
+  exchangeOrderLink ExchangeOrderLink @relation(fields: [exchangeOrderLinkId], references: [id], onDelete: Restrict)
+  returnId Int @db.UnsignedInt @map("return_id")
+  return OrderReturn @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  returnLineId Int @unique @db.UnsignedInt @map("return_line_id")
+  returnLine ReturnLine @relation(fields: [returnLineId], references: [id], onDelete: Restrict)
+  originalOrderId Int @db.UnsignedInt @map("original_order_id")
+  originalOrder Order @relation("ExchangeGoodsReceiptOriginalOrder", fields: [originalOrderId], references: [id], onDelete: Restrict)
+  originalOrderLineId Int @db.UnsignedInt @map("original_order_line_id")
+  originalOrderLine OrderLine @relation(fields: [originalOrderLineId], references: [id], onDelete: Restrict)
+  storeId Int @db.UnsignedInt @map("store_id")
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  quantityReceived Int @db.UnsignedInt @map("quantity_received")
+  receivedAt DateTime @db.DateTime(3) @map("received_at")
+  receivedBy Int @db.UnsignedInt @map("received_by")
+  receiver User @relation("ExchangeGoodsReceiptReceiver", fields: [receivedBy], references: [id], onDelete: Restrict)
+  status ExchangeGoodsReceiptStatus @default(PENDING_INSPECTION)
+  reversedAt DateTime? @db.DateTime(3) @map("reversed_at")
+  reversedBy Int? @db.UnsignedInt @map("reversed_by")
+  reverser User? @relation("ExchangeGoodsReceiptReverser", fields: [reversedBy], references: [id], onDelete: Restrict)
+  reversalReason String? @db.VarChar(500) @map("reversal_reason")
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([originalOrderId])
+  @@index([originalOrderLineId])
+  @@map("exchange_goods_receipts")
+}
+
+model Refund {
+  id Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  refundNumber String @unique @db.VarChar(40) @map("refund_number")
+  orderId Int @db.UnsignedInt @map("order_id")
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+  refundDate DateTime @db.DateTime(3) @map("refund_date")
+  method String @db.VarChar(40)
+  reasonCode String @db.VarChar(60) @map("reason_code")
+  note String? @db.VarChar(500)
+  linkedOrderLineId Int? @db.UnsignedInt @map("linked_order_line_id")
+  linkedOrderLine OrderLine? @relation(fields: [linkedOrderLineId], references: [id], onDelete: Restrict)
+  status RefundStatus @default(RECORDED)
+  overrideLimit Boolean @default(false) @map("override_limit")
+  overrideReason String? @db.VarChar(500) @map("override_reason")
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  createdBy Int @db.UnsignedInt @map("created_by")
+  creator User @relation("RefundCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  updatedAt DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  updatedBy Int? @db.UnsignedInt @map("updated_by")
+  updater User? @relation("RefundUpdater", fields: [updatedBy], references: [id], onDelete: Restrict)
+  version Int @default(1) @db.UnsignedInt
+  @@index([orderId, refundDate])
+  @@index([orderId, status])
+  @@map("refunds")
 }
 
 model RecordWarning {

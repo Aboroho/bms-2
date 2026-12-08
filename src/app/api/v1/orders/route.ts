@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '@/backend/infrastructure/database/client';
 import { requireUser, assertSameOrigin } from '@/backend/modules/access/application/session';
 import { calculateOrderTotals } from '@/backend/modules/orders/domain/financials';
+import { deriveOrderStatus } from '@/backend/modules/orders/domain/lifecycle';
 import { normalisePhone } from '@/backend/modules/customers/domain/phone';
 import { hashRequest } from '@/backend/shared/security/crypto';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
@@ -25,7 +26,7 @@ const createSchema = z.object({
   lines: z.array(z.object({ variantId: z.string().min(1), quantity: z.number().int().min(1).max(100000), unitPrice: money.optional(), lineDiscount: discountSchema }).strict()).min(1).max(200),
   orderDiscount: discountSchema,
   deliveryCharge: money.optional(),
-  exchange: z.null().optional(),
+  exchange: z.object({ originalOrderId: z.string().min(1), selectionId: z.string().min(1) }).strict().optional(),
 }).strict();
 
 export async function GET(request: Request) {
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
     const parsed = createSchema.safeParse(await request.json());
     if (!parsed.success) throw new AppError(422, 'VALIDATION_ERROR', 'Check the order details.', parsed.error.flatten().fieldErrors as Record<string, string[]>);
     const input = parsed.data;
+    if (input.exchange && !user.permissions.includes('exchanges.manage')) throw new AppError(403, 'FORBIDDEN', 'Exchange permission is required to create an exchange order.');
     if (new Set(input.lines.map((line) => line.variantId)).size !== input.lines.length) throw new AppError(422, 'DUPLICATE_ORDER_LINE', 'Choose each variant once and adjust its quantity.');
     const isInStore = input.channel === 'in_store';
     if (isInStore && input.deliveryCharge && new Decimal(input.deliveryCharge).greaterThan(0)) throw new AppError(422, 'DELIVERY_NOT_ALLOWED', 'In-store orders cannot have a delivery charge.');
@@ -72,6 +74,30 @@ export async function POST(request: Request) {
       const store = await tx.store.findUnique({ where: { publicId: input.storeId } });
       if (!store || store.status !== 'ACTIVE') throw new AppError(404, 'STORE_NOT_FOUND', 'Active store not found.');
       if (!user.isAdministrator && !user.assignedStores.some((assigned) => assigned.id === store.publicId)) throw new AppError(403, 'STORE_ACCESS_DENIED', 'You are not assigned to this store.');
+      let exchangeOriginal: { id: number; publicId: string; number: string } | null = null;
+      let exchangeLines: Array<{ id: number; publicId: string; quantity: number }> = [];
+      if (input.exchange) {
+        const selection = await tx.exchangeSelection.findUnique({ where: { publicId: input.exchange.selectionId }, include: { lines: { include: { originalOrderLine: true } } } });
+        if (!selection || selection.status !== 'OPEN' || selection.expiresAt <= new Date()) throw new AppError(409, 'EXCHANGE_SELECTION_EXPIRED', 'The exchange selection is unavailable or expired. Return to the original order and select the items again.');
+        const original = await tx.order.findUnique({ where: { publicId: input.exchange.originalOrderId } });
+        if (!original || original.id !== selection.originalOrderId) throw new AppError(422, 'EXCHANGE_ORDER_MISMATCH', 'The selected exchange items do not belong to the supplied original order.');
+        if (!user.isAdministrator) { const originalStore = await tx.store.findUnique({ where: { id: original.storeId }, select: { publicId: true } }); if (!originalStore || !user.assignedStores.some((assigned) => assigned.id === originalStore.publicId)) throw new AppError(403, 'STORE_ACCESS_DENIED', 'You cannot exchange items for the original order store.'); }
+        const originalLock = await tx.$queryRaw<Array<{ id: number; version: number }>>`SELECT id, version FROM orders WHERE id = ${original.id} FOR UPDATE`;
+        if (!originalLock[0]) throw new AppError(404, 'ORDER_NOT_FOUND', 'Original order not found.');
+        const lockedSelection = await tx.$queryRaw<Array<{ status: string; expires_at: Date }>>`SELECT status, expires_at FROM exchange_selections WHERE id = ${selection.id} FOR UPDATE`;
+        if (!lockedSelection[0] || lockedSelection[0].status !== 'OPEN' || lockedSelection[0].expires_at <= new Date()) throw new AppError(409, 'EXCHANGE_SELECTION_EXPIRED', 'This exchange selection has already been consumed or expired. Return to the original order and select the items again.');
+        const selectedLineIds = selection.lines.map((line) => line.originalOrderLineId);
+        const currentLines = await tx.orderLine.findMany({ where: { id: { in: selectedLineIds }, orderId: original.id } });
+        if (currentLines.length !== selection.lines.length) throw new AppError(409, 'EXCHANGE_SELECTION_STALE', 'One or more selected original lines changed. Create a new exchange selection.');
+        for (const selected of selection.lines) {
+          const line = currentLines.find((candidate) => candidate.id === selected.originalOrderLineId)!;
+          if (line.lineStatus?.toUpperCase() !== 'DELIVERED' || line.quantity !== selected.quantity) throw new AppError(409, 'EXCHANGE_SELECTION_STALE', 'One or more selected original lines are no longer eligible. Create a new exchange selection.');
+        }
+        const activeLinks = await tx.exchangeOrderLink.count({ where: { originalOrderLineId: { in: selectedLineIds }, status: { in: ['PROCESSING', 'EXCHANGED'] } } });
+        if (activeLinks) throw new AppError(409, 'EXCHANGE_LINE_ALREADY_LINKED', 'One or more selected lines are already linked to an exchange.');
+        exchangeOriginal = { id: original.id, publicId: original.publicId, number: original.number };
+        exchangeLines = selection.lines.map((line) => ({ id: line.originalOrderLineId, publicId: line.originalOrderLine.publicId, quantity: line.quantity }));
+      }
       let customerId: number | null = null; let addressId: number | null = null; let customerName: string | null = null; let customerPhone: string | null = null; let customerAlternativePhone: string | null = null; let addressSnapshot: string | null = null; let districtSnapshot: string | null = null;
       if (input.customer?.mode === 'existing') {
         const customer = await tx.customer.findUnique({ where: { publicId: input.customer.customerId }, include: { phones: { orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }] } } });
@@ -124,10 +150,23 @@ export async function POST(request: Request) {
       const sequence = await tx.systemSequence.upsert({ where: { key: 'order' }, create: { key: 'order', value: 1 }, update: { value: { increment: 1 } } });
       const number = `ORD-${String(sequence.value).padStart(6, '0')}`;
       const order = await tx.order.create({ data: {
-        number, channel: input.channel.toUpperCase() as 'IN_STORE' | 'FACEBOOK' | 'INSTAGRAM' | 'WEBSITE' | 'PHONE' | 'MARKETPLACE' | 'OTHER', status, settlementStatus: isInStore ? 'NOT_APPLICABLE' : 'UNSETTLED', inventoryState: isInStore ? 'DEDUCTED' : 'NONE', storeId: store.id, customerId, addressId, customerNameSnapshot: customerName, customerPhoneSnapshot: customerPhone, customerAlternativePhoneSnapshot: customerAlternativePhone, addressSnapshot, districtSnapshot,
+        number, exchangeOriginalOrderId: exchangeOriginal?.id ?? null, isExchangeOrder: Boolean(exchangeOriginal), channel: input.channel.toUpperCase() as 'IN_STORE' | 'FACEBOOK' | 'INSTAGRAM' | 'WEBSITE' | 'PHONE' | 'MARKETPLACE' | 'OTHER', status, settlementStatus: isInStore ? 'NOT_APPLICABLE' : 'UNSETTLED', inventoryState: isInStore ? 'DEDUCTED' : 'NONE', storeId: store.id, customerId, addressId, customerNameSnapshot: customerName, customerPhoneSnapshot: customerPhone, customerAlternativePhoneSnapshot: customerAlternativePhone, addressSnapshot, districtSnapshot,
         orderDate, version: 1, grossProductAmount: totals.grossProductAmount, lineDiscountTotal: totals.lineDiscountTotal, orderDiscountType: orderDiscount?.type ?? null, orderDiscountValue: orderDiscount?.value ?? null, orderDiscountTotal: totals.orderDiscountTotal, netProductAmount: totals.netProductAmount, deliveryCharge: totals.deliveryCharge, customerCollectableAmount: totals.customerCollectableAmount, amountPaid: isInStore ? totals.customerCollectableAmount : null, amountPaidAt: isInStore ? orderDate : null, internalNote: input.internalNote ?? null, courierNote: input.courierNote ?? null,
         lines: { create: lineInputs.map((item, index) => ({ variantId: item.variant.id, productTitleSnapshot: item.variant.product.title, productSkuSnapshot: item.variant.product.sku, variantSkuSnapshot: item.variant.sku, variantLabelSnapshot: item.variant.title, quantity: item.line.quantity, lineStatus: isInStore ? 'DELIVERED' : null, listUnitPrice: item.listPrice, unitPrice: item.unitPrice, lineDiscountType: item.lineDiscount?.type ?? null, lineDiscountValue: item.lineDiscount?.value ?? null, lineDiscountTotal: totals.lines[index]!.lineDiscountTotal, netLineAmount: totals.lines[index]!.netLineAmount, costSnapshot: isInStore ? item.variant.averageCost : null, costSnapshotQuantity: isInStore ? item.line.quantity : 0, deliveredAt: isInStore ? orderDate : null })) },
       } });
+      if (exchangeOriginal && input.exchange) {
+        const completedImmediately = status === 'DELIVERED';
+        for (const line of exchangeLines) {
+          await tx.orderLine.update({ where: { id: line.id }, data: { lineStatus: completedImmediately ? 'EXCHANGED' : 'EXCHANGE_PROCESSING' } });
+          await tx.exchangeOrderLink.create({ data: { originalOrderId: exchangeOriginal.id, exchangeOrderId: order.id, originalOrderLineId: line.id, quantity: line.quantity, status: completedImmediately ? 'EXCHANGED' : 'PROCESSING', createdBy: user.id, completedAt: completedImmediately ? orderDate : null } });
+          await tx.orderStatusHistory.create({ data: { orderId: exchangeOriginal.id, orderLineId: line.id, fromStatus: 'DELIVERED', toStatus: completedImmediately ? 'EXCHANGED' : 'EXCHANGE_PROCESSING', changeSource: 'USER', reason: `Covered by exchange order ${number}`, actorUserId: user.id } });
+        }
+        const originalLines = await tx.orderLine.findMany({ where: { orderId: exchangeOriginal.id }, select: { lineStatus: true, inspectionStatus: true } });
+        const originalStatus = deriveOrderStatus(originalLines.map((line) => ({ status: line.lineStatus, inspectionStatus: line.inspectionStatus })));
+        await tx.order.update({ where: { id: exchangeOriginal.id }, data: { status: originalStatus, version: { increment: 1 } } });
+        await tx.exchangeSelection.update({ where: { publicId: input.exchange.selectionId }, data: { status: 'CONSUMED', consumedByOrderId: order.id, consumedAt: new Date() } });
+        await tx.activityLog.create({ data: { actorId: user.id, action: 'exchange.order_created', module: 'exchanges', referenceType: 'order', referenceId: order.publicId, requestId, beforeJson: { originalOrderId: exchangeOriginal.publicId }, afterJson: { originalOrderId: exchangeOriginal.publicId, originalOrderNumber: exchangeOriginal.number, linkCount: exchangeLines.length, originalOrderStatus: originalStatus, exchangeStatus: completedImmediately ? 'exchanged' : 'processing' } } });
+      }
       if (isInStore) {
         for (const item of ordered) {
           await tx.inventoryBalance.update({ where: { storeId_variantId: { storeId: store.id, variantId: item.variant.id } }, data: { onHand: { decrement: item.line.quantity }, version: { increment: 1 } } });
@@ -136,7 +175,7 @@ export async function POST(request: Request) {
       }
       await tx.orderStatusHistory.create({ data: { orderId: order.id, toStatus: status, changeSource: 'USER', actorUserId: user.id, reason: isInStore ? 'In-store order created and sold.' : null } });
       await tx.activityLog.create({ data: { actorId: user.id, action: 'order.created', module: 'orders', referenceType: 'order', referenceId: order.publicId, requestId, afterJson: { orderNumber: number, status: status.toLowerCase(), lineCount: input.lines.length, total: totals.customerCollectableAmount } } });
-      const response = { id: order.publicId, orderNumber: number, channel: input.channel, internalStatus: status.toLowerCase(), courierStatus: null, settlementStatus: isInStore ? 'not_applicable' : 'unsettled', storeId: store.publicId, customerSnapshot: { name: customerName, primaryPhone: customerPhone }, totals: { grossProductAmount: totals.grossProductAmount, lineDiscountTotal: totals.lineDiscountTotal, orderDiscountTotal: totals.orderDiscountTotal, netProductAmount: totals.netProductAmount, deliveryCharge: totals.deliveryCharge, customerCollectableAmount: totals.customerCollectableAmount, amountPaid: isInStore ? totals.customerCollectableAmount : null }, inventoryState: isInStore ? 'deducted' : 'none', version: 1 };
+      const response = { id: order.publicId, orderNumber: number, channel: input.channel, internalStatus: status.toLowerCase(), courierStatus: null, settlementStatus: isInStore ? 'not_applicable' : 'unsettled', storeId: store.publicId, customerSnapshot: { name: customerName, primaryPhone: customerPhone }, totals: { grossProductAmount: totals.grossProductAmount, lineDiscountTotal: totals.lineDiscountTotal, orderDiscountTotal: totals.orderDiscountTotal, netProductAmount: totals.netProductAmount, deliveryCharge: totals.deliveryCharge, customerCollectableAmount: totals.customerCollectableAmount, amountPaid: isInStore ? totals.customerCollectableAmount : null }, inventoryState: isInStore ? 'deducted' : 'none', exchange: exchangeOriginal ? { originalOrderId: exchangeOriginal.publicId, originalOrderNumber: exchangeOriginal.number } : null, version: 1 };
       await tx.idempotencyRecord.create({ data: { scope, key, requestHash: digest, responseJson: response, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) } });
       return { data: response, replay: false };
     }, { isolationLevel: 'Serializable' });

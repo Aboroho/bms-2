@@ -24,6 +24,12 @@
 - **Reason/impact:** The specifications require editable default reason catalogues and use `wrong_size`/`courier_return` as examples but do not enumerate the complete initial list. This starter list is configurable; owner review is pending before production.
 - **Approval:** Defaults are an implementation assumption; owner review pending.
 
+## 2026-12-08 — Default refund catalogues
+- **Area:** Refund methods and reasons.
+- **Decision:** Seed editable refund methods (`cash`, `bkash`, `nagad`, `bank_transfer`, `other`) and reasons (`returned_item`, `price_adjustment`, `exchange_settlement`, `other`).
+- **Reason/impact:** These match the initial UI examples in the specification; codes remain in refund history while labels can be managed from settings. Owner approval of the initial catalogue is pending.
+- **Approval:** Defaults are an implementation assumption; owner review pending.
+
 ## 2026-12-08 — Order discount allocation
 - **Area:** Order financial snapshots.
 - **Decision:** Allocate an order-level discount proportionally across line net amounts using integer cents and largest-remainder rounding, with stable line order breaking ties, so saved line totals sum exactly to the order total.

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '@/backend/infrastructure/database/client';
 import { requireUser, assertSameOrigin } from '@/backend/modules/access/application/session';
 import { hashRequest } from '@/backend/shared/security/crypto';
+import { deriveOrderStatus } from '@/backend/modules/orders/domain/lifecycle';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
 type Params = { params: Promise<{ orderId: string; action: string }> };
@@ -75,6 +76,23 @@ export async function POST(request: Request, { params }: Params) {
       const nextInventoryState = mustRelease ? 'NONE' : current.inventory_state === 'RESERVED' ? 'RESERVED' : 'NONE';
       const update = await tx.order.updateMany({ where: { id: found.id, version: input.version }, data: { status: transition.to, inventoryState: nextInventoryState, version: { increment: 1 } } });
       if (!update.count) throw new AppError(409, 'VERSION_CONFLICT', 'This order changed. Reload before continuing.');
+      if (action === 'cancel' && found.isExchangeOrder) {
+        const links = await tx.exchangeOrderLink.findMany({ where: { exchangeOrderId: found.id, status: 'PROCESSING' }, orderBy: { originalOrderId: 'asc' } });
+        const receiptCount = await tx.exchangeGoodsReceipt.count({ where: { exchangeOrderLinkId: { in: links.map((link) => link.id) }, status: { not: 'REVERSED' } } });
+        if (receiptCount > 0) throw new AppError(409, 'EXCHANGE_GOODS_RECEIPT_REQUIRES_RESOLUTION', 'This exchange cannot be cancelled until its received original goods are resolved by an administrator.');
+        const originals = [...new Set(links.map((link) => link.originalOrderId))].sort((a, b) => a - b);
+        for (const originalId of originals) await tx.$queryRaw`SELECT id FROM orders WHERE id = ${originalId} FOR UPDATE`;
+        for (const link of links) {
+          await tx.orderLine.updateMany({ where: { id: link.originalOrderLineId, lineStatus: 'EXCHANGE_PROCESSING' }, data: { lineStatus: 'DELIVERED' } });
+          await tx.exchangeOrderLink.update({ where: { id: link.id }, data: { status: 'REVERTED', revertedAt: new Date(), revertReason: input.reason ?? 'Exchange order cancelled before delivery.' } });
+          await tx.orderStatusHistory.create({ data: { orderId: link.originalOrderId, orderLineId: link.originalOrderLineId, fromStatus: 'EXCHANGE_PROCESSING', toStatus: 'DELIVERED', changeSource: 'USER', reason: `Exchange order ${found.number} cancelled`, actorUserId: user.id } });
+        }
+        for (const originalId of originals) {
+          const originalLines = await tx.orderLine.findMany({ where: { orderId: originalId }, select: { lineStatus: true, inspectionStatus: true } });
+          const originalStatus = deriveOrderStatus(originalLines.map((line) => ({ status: line.lineStatus, inspectionStatus: line.inspectionStatus })));
+          await tx.order.update({ where: { id: originalId }, data: { status: originalStatus, version: { increment: 1 } } });
+        }
+      }
       await tx.orderStatusHistory.create({ data: { orderId: found.id, fromStatus: current.status, toStatus: transition.to, changeSource: 'USER', reason: input.reason ?? null, actorUserId: user.id } });
       if (action === 'cancel' && current.status === 'READY_TO_DISPATCH') {
         const recordId = BigInt(found.id);
