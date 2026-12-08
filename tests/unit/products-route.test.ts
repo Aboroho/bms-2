@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ getSessionUser: vi.fn(), listProducts: vi.fn(), createProduct: vi.fn(), updateVariant: vi.fn(), setProductStatus: vi.fn(), deleteProduct: vi.fn(), ProductCommandError: class ProductCommandError extends Error { constructor(readonly reason: string) { super(reason); } } }));
+const mocks = vi.hoisted(() => ({ getSessionUser: vi.fn(), listProducts: vi.fn(), createProduct: vi.fn(), patchProduct: vi.fn(), updateVariant: vi.fn(), setProductStatus: vi.fn(), deleteProduct: vi.fn(), ProductCommandError: class ProductCommandError extends Error { constructor(readonly reason: string) { super(reason); } } }));
 vi.mock("@/backend/modules/access-control/application/auth-service", () => ({ getSessionUser: mocks.getSessionUser }));
 vi.mock("@/backend/modules/catalog/application/product-service", () => ({ listProducts: mocks.listProducts, createProduct: mocks.createProduct, updateVariant: mocks.updateVariant, setProductStatus: mocks.setProductStatus, deleteProduct: mocks.deleteProduct, ProductCommandError: mocks.ProductCommandError }));
+vi.mock("@/backend/modules/catalog/application/product-update-service", () => ({ patchProduct: mocks.patchProduct }));
 import { GET, POST } from "@/app/api/v1/catalog/products/route";
 import { PATCH } from "@/app/api/v1/catalog/variants/[variantId]/route";
 import { POST as productAction } from "@/app/api/v1/catalog/products/[productId]/[action]/route";
-import { DELETE as deleteProductRoute } from "@/app/api/v1/catalog/products/[productId]/route";
+import { DELETE as deleteProductRoute, PATCH as patchProductRoute } from "@/app/api/v1/catalog/products/[productId]/route";
 beforeEach(() => { vi.clearAllMocks(); mocks.getSessionUser.mockResolvedValue({ id: "usr_admin", name: "Admin", role: { id: "role_admin", name: "Administrator" }, assignedStores: [], permissions: ["products.view", "products.create", "products.edit", "products.delete"], mustChangePassword: false }); });
 
 describe("catalog product APIs", () => {
@@ -27,6 +28,17 @@ describe("catalog product APIs", () => {
     const variantId = "12345678901234567890123456";
     const response = await PATCH(new Request(`https://app.example.test/api/v1/catalog/variants/${variantId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "variant-edit-001", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, purchaseCostOverride: "10.00" }) }));
     expect(response.status).toBe(403); expect(mocks.updateVariant).not.toHaveBeenCalled();
+  });
+  it("forwards versioned product edits after validating the request", async () => {
+    const productId = "12345678901234567890123456";
+    mocks.patchProduct.mockResolvedValue({ data: { product: { publicId: productId, title: "Updated Sandal", version: 2 } }, status: 200, replayed: false });
+    const response = await patchProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "product-patch-002", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, title: "Updated Sandal" }) }));
+    expect(response.status).toBe(200); expect(mocks.patchProduct).toHaveBeenCalledWith(productId, { version: 1, title: "Updated Sandal" }, "usr_admin", "product-patch-002");
+  });
+  it("requires cost permission for purchase-cost changes", async () => {
+    const productId = "12345678901234567890123456";
+    const response = await patchProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "product-patch-001", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, purchaseCost: "50.00" }) }));
+    expect(response.status).toBe(403); expect(mocks.patchProduct).not.toHaveBeenCalled();
   });
   it("requires a current product version for lifecycle changes and deletes", async () => {
     const productId = "12345678901234567890123456";
