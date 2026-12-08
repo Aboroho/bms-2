@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ getSessionUser: vi.fn(), listProducts: vi.fn(), createProduct: vi.fn(), updateVariant: vi.fn(), ProductCommandError: class ProductCommandError extends Error { constructor(readonly reason: string) { super(reason); } } }));
+const mocks = vi.hoisted(() => ({ getSessionUser: vi.fn(), listProducts: vi.fn(), createProduct: vi.fn(), updateVariant: vi.fn(), setProductStatus: vi.fn(), deleteProduct: vi.fn(), ProductCommandError: class ProductCommandError extends Error { constructor(readonly reason: string) { super(reason); } } }));
 vi.mock("@/backend/modules/access-control/application/auth-service", () => ({ getSessionUser: mocks.getSessionUser }));
-vi.mock("@/backend/modules/catalog/application/product-service", () => ({ listProducts: mocks.listProducts, createProduct: mocks.createProduct, updateVariant: mocks.updateVariant, ProductCommandError: mocks.ProductCommandError }));
+vi.mock("@/backend/modules/catalog/application/product-service", () => ({ listProducts: mocks.listProducts, createProduct: mocks.createProduct, updateVariant: mocks.updateVariant, setProductStatus: mocks.setProductStatus, deleteProduct: mocks.deleteProduct, ProductCommandError: mocks.ProductCommandError }));
 import { GET, POST } from "@/app/api/v1/catalog/products/route";
 import { PATCH } from "@/app/api/v1/catalog/variants/[variantId]/route";
-beforeEach(() => { vi.clearAllMocks(); mocks.getSessionUser.mockResolvedValue({ id: "usr_admin", name: "Admin", role: { id: "role_admin", name: "Administrator" }, assignedStores: [], permissions: ["products.view", "products.create"], mustChangePassword: false }); });
+import { POST as productAction } from "@/app/api/v1/catalog/products/[productId]/[action]/route";
+import { DELETE as deleteProductRoute } from "@/app/api/v1/catalog/products/[productId]/route";
+beforeEach(() => { vi.clearAllMocks(); mocks.getSessionUser.mockResolvedValue({ id: "usr_admin", name: "Admin", role: { id: "role_admin", name: "Administrator" }, assignedStores: [], permissions: ["products.view", "products.create", "products.edit", "products.delete"], mustChangePassword: false }); });
 
 describe("catalog product APIs", () => {
   it("lists products with filters and strips costs for callers without cost permission", async () => {
@@ -25,5 +27,16 @@ describe("catalog product APIs", () => {
     const variantId = "12345678901234567890123456";
     const response = await PATCH(new Request(`https://app.example.test/api/v1/catalog/variants/${variantId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "variant-edit-001", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, purchaseCostOverride: "10.00" }) }));
     expect(response.status).toBe(403); expect(mocks.updateVariant).not.toHaveBeenCalled();
+  });
+  it("requires a current product version for lifecycle changes and deletes", async () => {
+    const productId = "12345678901234567890123456";
+    mocks.setProductStatus.mockResolvedValue({ data: { product: { status: "inactive" } }, status: 200, replayed: false });
+    mocks.deleteProduct.mockResolvedValue({ data: { deleted: true, id: productId }, status: 200, replayed: false });
+    const actionResponse = await productAction(new Request(`https://app.example.test/api/v1/catalog/products/${productId}/deactivate`, { method: "POST", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "product-action-01", cookie: "bms_session=session" }, body: JSON.stringify({ version: 2 }) }));
+    expect(actionResponse.status).toBe(200);
+    expect(mocks.setProductStatus).toHaveBeenCalledWith(productId, "deactivate", { version: 2 }, "usr_admin", "product-action-01");
+    const deleteResponse = await deleteProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}?version=2`, { method: "DELETE", headers: { origin: "https://app.example.test", "idempotency-key": "product-delete-01", cookie: "bms_session=session" } }));
+    expect(deleteResponse.status).toBe(200);
+    expect(mocks.deleteProduct).toHaveBeenCalledWith(productId, { version: 2 }, "usr_admin", "product-delete-01");
   });
 });

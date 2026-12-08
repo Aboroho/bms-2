@@ -113,6 +113,52 @@ export async function updateVariant(variantPublicId: string, input: { version: n
   } catch (error) { if (uniqueConflict(error)) throw new ProductCommandError("DUPLICATE_SKU"); throw error; }
 }
 
+export async function setProductStatus(productPublicId: string, action: "activate" | "deactivate" | "archive" | "restore", input: { version: number }, actorPublicId: string, clientKey: string) {
+  const db = getDatabase(), actor = await actorRecord(actorPublicId), routeKey = `/api/v1/catalog/products/${productPublicId}/${action}`;
+  const hash = requestHash(input), key = createHash("sha256").update(`${actor.id}:${routeKey}:${clientKey}`).digest("hex");
+  return db.$transaction(async (tx) => {
+    const replay = await tx.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
+    if (replay) { if (replay.expiresAt > new Date()) { if (replay.requestHash !== hash) throw new ProductCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replay.responseJson, status: replay.responseStatus, replayed: true }; } await tx.idempotencyRecord.delete({ where: { idempotencyKey: key } }); }
+    const current = await tx.product.findUnique({ where: { publicId: productPublicId }, select: { id: true, publicId: true, status: true, version: true, _count: { select: { variants: true } } } });
+    if (!current) throw new ProductCommandError("PRODUCT_NOT_FOUND");
+    if (current.version !== input.version) throw new ProductCommandError("VERSION_CONFLICT");
+    const nextStatus: ProductStatus = action === "activate" ? "active" : action === "archive" ? "archived" : action === "deactivate" ? "inactive" : "inactive";
+    if (action === "restore" && current.status !== "archived") throw new ProductCommandError("PRODUCT_NOT_ARCHIVED");
+    if (action !== "restore" && current.status === "archived") throw new ProductCommandError("PRODUCT_ARCHIVED");
+    if (action === "activate") {
+      const activeVariant = await tx.productVariant.findFirst({ where: { productId: current.id, status: "active" }, select: { id: true } });
+      if (!activeVariant) throw new ProductCommandError("ACTIVE_VARIANT_REQUIRED");
+    }
+    const updated = await tx.product.updateMany({ where: { id: current.id, version: input.version }, data: { status: nextStatus, version: { increment: 1 }, updatedById: actor.id } });
+    if (updated.count !== 1) throw new ProductCommandError("VERSION_CONFLICT");
+    const after = await tx.product.findUnique({ where: { id: current.id }, select: { publicId: true, status: true, version: true } });
+    await tx.activityLog.create({ data: { publicId: createPublicId(), actorUserId: actor.id, action, module: "catalog", recordType: "product", recordId: current.id, beforeJson: safeJson({ id: current.publicId, status: current.status }), afterJson: safeJson(after) } });
+    const response = { product: after }; await tx.idempotencyRecord.create({ data: { idempotencyKey: key, userId: actor.id, httpMethod: "POST", routeKey, requestHash: hash, responseStatus: 200, responseJson: safeJson(response), expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS) } });
+    return { data: response, status: 200, replayed: false };
+  }, { maxWait: 10_000, timeout: 30_000 });
+}
+
+export async function deleteProduct(productPublicId: string, input: { version: number }, actorPublicId: string, clientKey: string) {
+  const db = getDatabase(), actor = await actorRecord(actorPublicId), routeKey = `/api/v1/catalog/products/${productPublicId}`;
+  const hash = requestHash(input), key = createHash("sha256").update(`${actor.id}:DELETE:${routeKey}:${clientKey}`).digest("hex");
+  return db.$transaction(async (tx) => {
+    const replay = await tx.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
+    if (replay) { if (replay.expiresAt > new Date()) { if (replay.requestHash !== hash) throw new ProductCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replay.responseJson, status: replay.responseStatus, replayed: true }; } await tx.idempotencyRecord.delete({ where: { idempotencyKey: key } }); }
+    const current = await tx.product.findUnique({ where: { publicId: productPublicId }, select: { id: true, publicId: true, title: true, version: true, status: true, _count: { select: { variants: true, images: true } } } });
+    if (!current) throw new ProductCommandError("PRODUCT_NOT_FOUND");
+    if (current.version !== input.version) throw new ProductCommandError("VERSION_CONFLICT");
+    const variants = await tx.productVariant.findMany({ where: { productId: current.id }, select: { id: true, _count: { select: { balances: true, movements: true, adjustmentLines: true, transferLines: true, purchaseLines: true, receivingLines: true, orderLines: true, stockReservations: true, returnLines: true } } } });
+    if (variants.some((variant) => Object.values(variant._count).some((count) => count > 0))) throw new ProductCommandError("PRODUCT_IN_USE");
+    await tx.productImage.deleteMany({ where: { productId: current.id } });
+    await tx.productVariant.deleteMany({ where: { productId: current.id } });
+    await tx.activityLog.create({ data: { publicId: createPublicId(), actorUserId: actor.id, action: "deleted", module: "catalog", recordType: "product", recordId: current.id, beforeJson: safeJson({ id: current.publicId, title: current.title, status: current.status, variants: variants.length }) } });
+    await tx.product.delete({ where: { id: current.id } });
+    const response = { deleted: true, id: current.publicId };
+    await tx.idempotencyRecord.create({ data: { idempotencyKey: key, userId: actor.id, httpMethod: "DELETE", routeKey, requestHash: hash, responseStatus: 200, responseJson: safeJson(response), expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS) } });
+    return { data: response, status: 200, replayed: false };
+  }, { maxWait: 10_000, timeout: 30_000 });
+}
+
 export async function createProduct(input: ProductInput, actorPublicId: string, clientKey: string) {
   const db = getDatabase(), actor = await actorRecord(actorPublicId); const hash = requestHash(input); const key = createHash("sha256").update(`${actor.id}:/api/v1/catalog/products:${clientKey}`).digest("hex");
   const title = input.title.trim(), baseSku = input.baseSku.trim().toUpperCase(); const slug = normalizeSlug(input.slug || input.title);
