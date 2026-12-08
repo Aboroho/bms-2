@@ -73,6 +73,46 @@ export async function getVariant(variantPublicId: string) {
   return { data: { ...fields, combination: attributes.map((entry) => ({ attributeId: entry.attribute.publicId, attribute: entry.attribute.name, valueId: entry.attributeValue.publicId, value: entry.attributeValue.value, skuCode: entry.attributeValue.skuCode, colourHex: entry.attributeValue.colourHex })) } };
 }
 
+export async function updateVariant(variantPublicId: string, input: { version: number; sku?: string; purchaseCostOverride?: string | number | null; sellingPriceOverride?: string | number | null; discountPriceOverride?: string | number | null; lowStockThreshold?: number | null; status?: ProductStatus; imageUploadId?: string | null; imageUrl?: string | null }, actorPublicId: string, clientKey: string) {
+  const db = getDatabase(), actor = await actorRecord(actorPublicId), hash = requestHash(input);
+  const routeKey = `/api/v1/catalog/variants/${variantPublicId}`;
+  const key = createHash("sha256").update(`${actor.id}:${routeKey}:${clientKey}`).digest("hex");
+  const sku = input.sku?.trim().toUpperCase();
+  if (sku !== undefined && (!sku || sku.length > 100)) throw new ProductCommandError("INVALID_SKU");
+  const purchaseCostOverride = Object.hasOwn(input, "purchaseCostOverride") ? ensureMoney(input.purchaseCostOverride, "purchase_cost_override") : undefined;
+  const sellingPriceOverride = Object.hasOwn(input, "sellingPriceOverride") ? ensureMoney(input.sellingPriceOverride, "selling_price_override") : undefined;
+  const discountPriceOverride = Object.hasOwn(input, "discountPriceOverride") ? ensureMoney(input.discountPriceOverride, "discount_price_override") : undefined;
+  const media = input.imageUploadId ? await db.mediaFile.findUnique({ where: { publicId: input.imageUploadId }, select: { id: true } }) : null;
+  if (input.imageUploadId && !media) throw new ProductCommandError("MEDIA_NOT_FOUND");
+  try {
+    return await db.$transaction(async (tx) => {
+      const replayed = await tx.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
+      if (replayed) { if (replayed.expiresAt > new Date()) { if (replayed.requestHash !== hash) throw new ProductCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replayed.responseJson, status: replayed.responseStatus, replayed: true }; } await tx.idempotencyRecord.delete({ where: { idempotencyKey: key } }); }
+      const current = await tx.productVariant.findUnique({ where: { publicId: variantPublicId }, select: { id: true, publicId: true, sku: true, purchaseCostOverride: true, sellingPriceOverride: true, discountPriceOverride: true, lowStockThreshold: true, status: true, version: true, product: { select: { sellingPrice: true, discountPrice: true } } } });
+      if (!current) throw new ProductCommandError("VARIANT_NOT_FOUND");
+      if (current.version !== input.version) throw new ProductCommandError("VERSION_CONFLICT");
+      const effectiveSelling = sellingPriceOverride === undefined ? current.sellingPriceOverride ?? current.product.sellingPrice : sellingPriceOverride ?? current.product.sellingPrice;
+      const effectiveDiscount = discountPriceOverride === undefined ? current.discountPriceOverride ?? current.product.discountPrice : discountPriceOverride ?? current.product.discountPrice;
+      if (effectiveDiscount && effectiveDiscount.greaterThanOrEqualTo(effectiveSelling)) throw new ProductCommandError("INVALID_DISCOUNT_PRICE");
+      const update: Prisma.ProductVariantUpdateManyMutationInput = { version: { increment: 1 }, updatedById: actor.id };
+      if (sku !== undefined) update.sku = sku;
+      if (purchaseCostOverride !== undefined) update.purchaseCostOverride = purchaseCostOverride;
+      if (sellingPriceOverride !== undefined) update.sellingPriceOverride = sellingPriceOverride;
+      if (discountPriceOverride !== undefined) update.discountPriceOverride = discountPriceOverride;
+      if (input.lowStockThreshold !== undefined) update.lowStockThreshold = input.lowStockThreshold;
+      if (input.status !== undefined) update.status = input.status;
+      if (input.imageUrl !== undefined) update.imageUrl = input.imageUrl;
+      const changed = await tx.productVariant.updateMany({ where: { id: current.id, version: input.version }, data: update });
+      if (changed.count !== 1) throw new ProductCommandError("VERSION_CONFLICT");
+      if (input.imageUploadId !== undefined) await tx.productVariant.update({ where: { id: current.id }, data: { imageMedia: media ? { connect: { id: media.id } } : { disconnect: true } } });
+      const after = await tx.productVariant.findUnique({ where: { id: current.id }, select: { publicId: true, sku: true, purchaseCostOverride: true, sellingPriceOverride: true, discountPriceOverride: true, lowStockThreshold: true, status: true, version: true } });
+      await tx.activityLog.create({ data: { publicId: createPublicId(), actorUserId: actor.id, action: "updated", module: "catalog", recordType: "product_variant", recordId: current.id, beforeJson: safeJson(current), afterJson: safeJson(after) } });
+      const response = { variant: after }; await tx.idempotencyRecord.create({ data: { idempotencyKey: key, userId: actor.id, httpMethod: "PATCH", routeKey, requestHash: hash, responseStatus: 200, responseJson: safeJson(response), expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS) } });
+      return { data: response, status: 200, replayed: false };
+    }, { maxWait: 10_000, timeout: 30_000 });
+  } catch (error) { if (uniqueConflict(error)) throw new ProductCommandError("DUPLICATE_SKU"); throw error; }
+}
+
 export async function createProduct(input: ProductInput, actorPublicId: string, clientKey: string) {
   const db = getDatabase(), actor = await actorRecord(actorPublicId); const hash = requestHash(input); const key = createHash("sha256").update(`${actor.id}:/api/v1/catalog/products:${clientKey}`).digest("hex");
   const title = input.title.trim(), baseSku = input.baseSku.trim().toUpperCase(); const slug = normalizeSlug(input.slug || input.title);
@@ -106,7 +146,7 @@ export async function createProduct(input: ProductInput, actorPublicId: string, 
   try {
     const result = await db.$transaction(async (tx) => {
       const replay = await tx.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
-      if (replay) { if (replay.requestHash !== hash) throw new ProductCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replay.responseJson, status: replay.responseStatus, replayed: true }; }
+      if (replay) { if (replay.expiresAt > new Date()) { if (replay.requestHash !== hash) throw new ProductCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replay.responseJson, status: replay.responseStatus, replayed: true }; } await tx.idempotencyRecord.delete({ where: { idempotencyKey: key } }); }
       const category = await tx.category.findUnique({ where: { publicId: input.categoryId }, select: { id: true, status: true } });
       if (!category || category.status !== "active") throw new ProductCommandError("CATEGORY_NOT_FOUND");
       const brand = input.brandId ? await tx.brand.findUnique({ where: { publicId: input.brandId }, select: { id: true, status: true } }) : null;
@@ -121,6 +161,12 @@ export async function createProduct(input: ProductInput, actorPublicId: string, 
         const generated = new Set<string>(); const combine = (index: number, ids: string[]) => { if (index === input.attributes.length) { generated.add(ids.slice().sort().join("|")); return; } for (const id of input.attributes[index].valueIds) combine(index + 1, [...ids, id]); }; combine(0, []);
         if (generated.size !== combinations.size || [...generated].some((combo) => !combinations.has(combo))) throw new ProductCommandError("INVALID_VARIANTS");
       }
+      const allSkus = [...new Set([baseSku, ...skuSet])];
+      const [productSkuConflict, variantSkuConflict] = await Promise.all([
+        tx.product.findFirst({ where: { baseSku: { in: allSkus } }, select: { id: true } }),
+        tx.productVariant.findFirst({ where: { sku: { in: allSkus } }, select: { id: true } }),
+      ]);
+      if (productSkuConflict || variantSkuConflict) throw new ProductCommandError("DUPLICATE_PRODUCT_FIELD");
       const product = await tx.product.create({ data: { publicId: createPublicId(), title, slug, baseSku, categoryId: category.id, brandId: brand?.id ?? null, description: input.description, status: input.status, seoTitle: input.seoTitle ?? null, seoDescription: input.seoDescription ?? null, primaryMediaId: primaryImageId?.id ?? null, primaryImageUrl: input.primaryUrl ?? null, purchaseCost, sellingPrice, discountPrice, createdById: actor.id, variants: { create: variantInput.map((variant) => {
         const variantSku = variant.sku.trim().toUpperCase(); const valueIds = [...variant.combination].sort();
         return { publicId: createPublicId(), sku: variantSku, combinationKey: valueIds.join("|"), isDefault: input.attributes.length === 0, purchaseCostOverride: ensureMoney(variant.purchaseCostOverride, "purchase_cost_override"), sellingPriceOverride: ensureMoney(variant.sellingPriceOverride, "selling_price_override"), discountPriceOverride: ensureMoney(variant.discountPriceOverride, "discount_price_override"), lowStockThreshold: variant.lowStockThreshold ?? null, status: variant.status, createdById: actor.id, attributes: { create: input.attributes.map((attribute) => { const attr = attributeMap.get(attribute.attributeId)!; const selectedValue = attribute.valueIds.find((id) => valueIds.includes(id))!; return { attributeId: attr.id, attributeValueId: attr.values.get(selectedValue)!.id }; }) } };
