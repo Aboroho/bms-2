@@ -71,3 +71,11 @@
 - **Decision:** Add protected, audited, idempotent CRUD for attributes/values, brands, and category trees. Enforce optimistic versions, unique generated codes/slugs and per-attribute SKU/value constraints, parent-cycle prevention, color-only swatches, and deletion guards when catalog records are referenced. Preserve product-used records by requiring deactivation rather than deletion.
 - **Reason:** Establish classification data required by products and downstream inventory workflows without allowing historical references to be invalidated.
 - **Owner approval:** No business rules changed; product/variant/media workflows remain pending.
+
+## 2026-12-08 — Inventory adjustment and ledger foundation
+
+- **Affected area:** `POST /inventory/adjustments`, `GET /inventory/variants/{variantId}`, and `GET /inventory/variants/{variantId}/movements`.
+- **Missing or changed:** Inventory APIs were specified, but no balance, movement, or adjustment services existed.
+- **Decision:** Add authenticated inventory list/summary/valuation, per-variant bucket reads, paginated movement history, adjustment list/detail, and single-variant adjustment posting. The adjustment transaction version-checks a balance, creates/advances a document sequence, writes the adjustment/line/movement/activity/idempotency records atomically, never touches Average Cost, and rejects negative Available unless an Administrator with `inventory.override` supplies a reason. Damaged stock is decrease-only with `write_off_damaged`. Cross-store reads use the explicit inventory read permission; writes enforce assigned-store access.
+- **Reason:** Establish ledger-first inventory primitives without allowing direct balance edits or silently changing cost valuation.
+- **Owner approval:** No business rules changed; MariaDB concurrency behavior still requires database-backed verification. Transfers, purchasing, receiving, and order integrations remain pending.

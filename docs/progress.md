@@ -35,7 +35,8 @@
 - Added versioned, audited, idempotent admin-assisted password reset using a temporary password; it forces password change and revokes existing sessions without returning or logging the credential. Public self-service recovery remains disabled until a secure email delivery provider is configured.
 - Added catalog settings APIs for brand, category, attribute, and attribute-value operations. Mutations are audited, idempotent, and version-aware; category cycles are rejected; in-use records are protected from deletion; color swatches and SKU codes are validated.
 - Added protected product list, create, and detail APIs, plus variant detail reads. Product creation validates active category/brand/attribute references, Cartesian variant combinations (maximum 500), unique SKUs, prices/discounts, media references, and returns audited/idempotent responses. Product reads filter Purchase Cost/Average Cost unless `costs.view` is granted. Versioned, audited, idempotent product activate/deactivate/archive/restore actions and guarded deletion (blocked by stock or transaction references) are implemented. Variant edits (SKU/prices/status/threshold/image association) are versioned, audited, and idempotent. Versioned product field PATCH now covers catalog identity, classification, pricing/SEO, and primary/gallery image references to already uploaded media. Added authenticated multipart upload/metadata/content/delete endpoints for JPG/PNG/WebP in a configurable persistent local directory, with content-signature checks, 5 MB cap, audited/idempotent mutations, in-use deletion protection, and syntactic/public-host URL validation (external images are not fetched server-side). Active attribute/value reconfiguration with variant-change preview, external URL preview, and stock hints remain outstanding.
-- Added unit coverage for password/session and bootstrap primitives, origin checks, authorization guards, protected-route enforcement, list-query validation, bounded request bodies, standard envelopes, business/localisation settings, catalog attribute/category/brand/product routes, and user/role/store/reset routes, and unexpected-error redaction. Database-backed route/service integration has not run because no test MariaDB is available.
+- Added inventory variant stock-bucket reads, filtered/paginated inventory and summary/valuation APIs, paginated variant movement history, adjustment history/detail, and idempotent inventory adjustments. Adjustments update the balance, append a movement, write activity, and preserve average cost atomically; negative available stock requires an Administrator with `inventory.override` and a reason, and Damaged stock is write-off-only. Transfers and receiving/purchasing flows remain outstanding.
+- Added unit coverage for password/session and bootstrap primitives, origin checks, authorization guards, protected-route enforcement, list-query validation, bounded request bodies, standard envelopes, business/localisation settings, catalog and media APIs, inventory adjustment/stock routes, user/role/store/reset routes, and unexpected-error redaction. Database-backed route/service integration has not run because no test MariaDB is available.
 
 ### Phase 4 — Frontend (first vertical slice)
 
@@ -54,7 +55,7 @@
 
 ## Checks
 
-- On Node 24.23.0: `npm run typecheck` passed; `npm run lint` passed; `npm test` passed (75 tests across 23 files).
+- On Node 24.23.0: `npm run typecheck` passed; `npm run lint` passed; `npm test` passed (80 tests across 24 files).
 - `npm run build` passed, including the auth/administration/catalog/settings/store API routes, including catalog products and variant reads.
 - `npm audit` passed with 0 vulnerabilities; final `git diff --check` passed.
 - Prisma WASM schema validation passed earlier; native CLI validation/migration generation could not run because the schema engine download failed at TLS connection setup.
@@ -63,7 +64,7 @@
 ## Remaining work and blockers
 
 - Phase 2: generate/review migration when Prisma's native engine is available, test against disposable MariaDB, complete schema-to-guide review and database integration coverage; confirm Hostinger's actual database/runtime privileges and collation.
-- Phase 3: verify auth/admin/catalog/settings/store routes and seed against MariaDB when available; configure secure delivery for public self-service account recovery; complete attribute-driven variant-change preview, external image preview, inventory, purchasing, orders and remaining domains in API dependency order, preserving idempotency/version/activity requirements.
+- Phase 3: verify auth/admin/catalog/settings/store routes and seed against MariaDB when available; configure secure delivery for public self-service account recovery; complete attribute-driven variant-change preview, external image preview, transfers, receiving/purchasing, orders and remaining domains in API dependency order, preserving idempotency/version/activity requirements.
 - Phase 4: implement the specified frontend workflows only after the backend services and API contracts exist.
 
 ## Next task
