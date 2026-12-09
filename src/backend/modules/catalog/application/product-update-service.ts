@@ -9,10 +9,42 @@ import { toMoney } from "@/backend/shared/domain/money";
 import { validateExternalImageUrl } from "@/backend/modules/catalog/application/media-service";
 
 const TTL = 48 * 60 * 60 * 1000;
-type Input = { version: number; title?: string; slug?: string; baseSku?: string; categoryId?: string; brandId?: string | null; description?: string | null; status?: ProductStatus; purchaseCost?: string | number | null; sellingPrice?: string | number; discountPrice?: string | number | null; seoTitle?: string | null; seoDescription?: string | null; primaryUploadId?: string | null; primaryUrl?: string | null; gallery?: Array<{ uploadId?: string | null; url?: string | null; position: number }> };
+type VariantProposal = { attributes: Array<{ attributeId: string; valueIds: string[] }>; variants: Array<{ combination: string[]; sku: string }>; apply: true };
+type Input = { variantChanges?: VariantProposal; version: number; title?: string; slug?: string; baseSku?: string; categoryId?: string; brandId?: string | null; description?: string | null; status?: ProductStatus; purchaseCost?: string | number | null; sellingPrice?: string | number; discountPrice?: string | number | null; seoTitle?: string | null; seoDescription?: string | null; primaryUploadId?: string | null; primaryUrl?: string | null; gallery?: Array<{ uploadId?: string | null; url?: string | null; position: number }> };
 const slugify = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const money = (value: string | number | null | undefined, field: string, required = false) => { if (value == null && !required) return null; try { const parsed = toMoney(value as string | number); if (parsed.isNegative()) throw Error(); return parsed; } catch { throw new ProductCommandError(`INVALID_${field.toUpperCase()}`); } };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item)) as Prisma.InputJsonValue;
+
+type VariantChangeSummary = { created: number; removed: number; deactivated: number; kept: number };
+async function applyVariantProposal(tx: Prisma.TransactionClient, product: { id: bigint; publicId: string; baseSku: string; status: ProductStatus }, proposal: VariantProposal, actorId: bigint): Promise<VariantChangeSummary> {
+  const selections = proposal.attributes;
+  if (proposal.apply !== true || selections.length > 12 || new Set(selections.map((item) => item.attributeId)).size !== selections.length || selections.some((item) => item.valueIds.length === 0 || new Set(item.valueIds).size !== item.valueIds.length)) throw new ProductCommandError("INVALID_VARIANT_PROPOSAL");
+  const rows = await Promise.all(selections.map((selection) => tx.attribute.findUnique({ where: { publicId: selection.attributeId }, select: { id: true, publicId: true, name: true, code: true, status: true, values: { where: { publicId: { in: selection.valueIds }, status: "active" }, select: { id: true, publicId: true, value: true, skuCode: true } } } })));
+  if (rows.some((row, index) => !row || row.status !== "active" || row.values.length !== selections[index].valueIds.length)) throw new ProductCommandError("ATTRIBUTE_VALUE_NOT_FOUND");
+  const groups = selections.map((selection, index) => { const row = rows[index]!; return selection.valueIds.map((valueId) => { const value = row.values.find((candidate) => candidate.publicId === valueId)!; return { attributeId: row.id, attributePublicId: row.publicId, attributeName: row.name, attributeCode: row.code, valueId: value.id, valuePublicId: value.publicId, value: value.value, skuCode: value.skuCode }; }); });
+  const combos: Array<Array<(typeof groups)[number][number]>> = [];
+  const expand = (index: number, combo: Array<(typeof groups)[number][number]>) => { if (index === groups.length) { combos.push(combo); return; } for (const value of groups[index]) expand(index + 1, [...combo, value]); };
+  if (groups.length) expand(0, []); else combos.push([]);
+  if (combos.length > 500 || proposal.variants.length !== combos.length) throw new ProductCommandError("INVALID_VARIANT_PROPOSAL");
+  const key = (ids: string[]) => ids.slice().sort().join("|");
+  const existing = await tx.productVariant.findMany({ where: { productId: product.id }, select: { id: true, publicId: true, sku: true, combinationKey: true, status: true, _count: { select: { balances: true, movements: true, adjustmentLines: true, transferLines: true, purchaseLines: true, receivingLines: true, orderLines: true, stockReservations: true, returnLines: true } } } });
+  const existingByKey = new Map(existing.map((variant) => [variant.combinationKey, variant]));
+  const submittedByKey = new Map<string, string>();
+  for (const item of proposal.variants) { const combinationKey = key(item.combination); if (submittedByKey.has(combinationKey)) throw new ProductCommandError("INVALID_VARIANT_PROPOSAL"); submittedByKey.set(combinationKey, item.sku.trim().toUpperCase()); }
+  const proposalRows = combos.map((combo) => { const combinationKey = key(combo.map((value) => value.valuePublicId)); const current = existingByKey.get(combinationKey); const sku = submittedByKey.get(combinationKey); if (!sku || !/^[A-Z0-9][A-Z0-9._-]{0,99}$/.test(sku)) throw new ProductCommandError("INVALID_VARIANT_PROPOSAL"); if (current && current.sku !== sku) throw new ProductCommandError("KEPT_VARIANT_SKU_CHANGED"); return { combinationKey, current, sku, combo }; });
+  if (submittedByKey.size !== proposalRows.length) throw new ProductCommandError("INVALID_VARIANT_PROPOSAL");
+  const proposalSkus = proposalRows.map((row) => row.sku); if (new Set(proposalSkus).size !== proposalSkus.length) throw new ProductCommandError("DUPLICATE_PRODUCT_FIELD");
+  const newRows = proposalRows.filter((row) => !row.current); const newSkus = newRows.map((row) => row.sku);
+  const [variantConflicts, baseSkuConflicts] = await Promise.all([tx.productVariant.findMany({ where: { sku: { in: newSkus } }, select: { sku: true } }), tx.product.findMany({ where: { baseSku: { in: newSkus }, id: { not: product.id } }, select: { baseSku: true } })]);
+  const allowedDefaultSku = groups.length === 0 && newRows.some((row) => row.combinationKey === "" && row.sku === product.baseSku);
+  if (variantConflicts.length || baseSkuConflicts.length || (newSkus.includes(product.baseSku) && !allowedDefaultSku)) throw new ProductCommandError("DUPLICATE_PRODUCT_FIELD");
+  if (product.status === "active" && proposalRows.every((row) => row.current?.status !== "active")) throw new ProductCommandError("ACTIVE_VARIANT_REQUIRED");
+  const proposedKeys = new Set(proposalRows.map((row) => row.combinationKey));
+  const removed = existing.filter((variant) => !proposedKeys.has(variant.combinationKey)); let removedCount = 0, deactivatedCount = 0;
+  for (const variant of removed) { const hasHistory = Object.values(variant._count).some((count) => count > 0); if (hasHistory) { await tx.productVariant.update({ where: { id: variant.id }, data: { status: "inactive", version: { increment: 1 }, updatedById: actorId } }); deactivatedCount++; } else { await tx.productVariant.delete({ where: { id: variant.id } }); removedCount++; } }
+  for (const row of newRows) await tx.productVariant.create({ data: { publicId: createPublicId(), productId: product.id, sku: row.sku, combinationKey: row.combinationKey, isDefault: groups.length === 0, status: "active", createdById: actorId, attributes: { create: row.combo.map((value) => ({ attributeId: value.attributeId, attributeValueId: value.valueId })) } } });
+  return { created: newRows.length, removed: removedCount, deactivated: deactivatedCount, kept: proposalRows.length - newRows.length };
+}
 
 export async function patchProduct(productId: string, input: Input, actorPublicId: string, clientKey: string) {
   const db = getDatabase();
@@ -48,6 +80,7 @@ export async function patchProduct(productId: string, input: Input, actorPublicI
       const current = await tx.product.findUnique({ where: { publicId: productId }, select: { id: true, publicId: true, title: true, slug: true, baseSku: true, categoryId: true, brandId: true, description: true, status: true, purchaseCost: true, sellingPrice: true, discountPrice: true, seoTitle: true, seoDescription: true, primaryImageUrl: true, version: true, variants: { select: { id: true, sku: true, isDefault: true, sellingPriceOverride: true, discountPriceOverride: true } } } });
       if (!current) throw new ProductCommandError("PRODUCT_NOT_FOUND");
       if (current.version !== input.version) throw new ProductCommandError("VERSION_CONFLICT");
+      if (input.variantChanges && baseSku !== undefined && baseSku !== current.baseSku) throw new ProductCommandError("VARIANT_CHANGE_BASE_SKU_CONFLICT");
       const category = input.categoryId === undefined ? null : await tx.category.findUnique({ where: { publicId: input.categoryId }, select: { id: true, status: true } });
       if (input.categoryId !== undefined && (!category || category.status !== "active")) throw new ProductCommandError("CATEGORY_NOT_FOUND");
       const brand = input.brandId ? await tx.brand.findUnique({ where: { publicId: input.brandId }, select: { id: true, status: true } }) : null;
@@ -89,9 +122,10 @@ export async function patchProduct(productId: string, input: Input, actorPublicI
         await tx.productImage.deleteMany({ where: { productId: current.id } });
         if (gallery.length) await tx.productImage.createMany({ data: gallery.map((image) => ({ ...image, productId: current.id })) });
       }
+      const variantChangeSummary = input.variantChanges ? await applyVariantProposal(tx, { id: current.id, publicId: current.publicId, baseSku: current.baseSku, status: current.status }, input.variantChanges, actor.id) : null;
       const after = await tx.product.findUnique({ where: { id: current.id }, select: { id: true, publicId: true, title: true, slug: true, baseSku: true, status: true, version: true } });
-      await tx.activityLog.create({ data: { publicId: createPublicId(), actorUserId: actor.id, action: "updated", module: "catalog", recordType: "product", recordId: current.id, beforeJson: json(current), afterJson: json(after) } });
-      const response = { product: after };
+      await tx.activityLog.create({ data: { publicId: createPublicId(), actorUserId: actor.id, action: "updated", module: "catalog", recordType: "product", recordId: current.id, beforeJson: json(current), afterJson: json({ product: after, variantChangeSummary }) } });
+      const response = { product: after, ...(variantChangeSummary ? { variantChangeSummary } : {}) };
       await tx.idempotencyRecord.create({ data: { idempotencyKey, userId: actor.id, httpMethod: "PATCH", routeKey, requestHash, responseStatus: 200, responseJson: json(response), expiresAt: new Date(Date.now() + TTL) } });
       return { data: response, status: 200, replayed: false };
     }, { maxWait: 10_000, timeout: 30_000 });

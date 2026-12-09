@@ -35,6 +35,13 @@ describe("catalog product APIs", () => {
     const response = await patchProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "product-patch-002", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, title: "Updated Sandal" }) }));
     expect(response.status).toBe(200); expect(mocks.patchProduct).toHaveBeenCalledWith(productId, { version: 1, title: "Updated Sandal" }, "usr_admin", "product-patch-002");
   });
+  it("accepts a versioned variant preview proposal for atomic application", async () => {
+    const productId = "12345678901234567890123456", attributeId="12345678901234567890123457", valueId="12345678901234567890123458";
+    const variantChanges={apply:true as const,attributes:[{attributeId,valueIds:[valueId]}],variants:[{combination:[valueId],sku:"SKU-BLACK"}]};
+    mocks.patchProduct.mockResolvedValue({data:{product:{publicId:productId,version:2},variantChangeSummary:{created:1,removed:0,deactivated:0,kept:0}},status:200,replayed:false});
+    const response=await patchProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}`,{method:"PATCH",headers:{origin:"https://app.example.test","content-type":"application/json","idempotency-key":"product-variants-apply-01",cookie:"bms_session=session"},body:JSON.stringify({version:1,variantChanges})}));
+    expect(response.status).toBe(200);expect(mocks.patchProduct).toHaveBeenCalledWith(productId,{version:1,variantChanges},"usr_admin","product-variants-apply-01");
+  });
   it("requires cost permission for purchase-cost changes", async () => {
     const productId = "12345678901234567890123456";
     const response = await patchProductRoute(new Request(`https://app.example.test/api/v1/catalog/products/${productId}`, { method: "PATCH", headers: { origin: "https://app.example.test", "content-type": "application/json", "idempotency-key": "product-patch-001", cookie: "bms_session=session" }, body: JSON.stringify({ version: 1, purchaseCost: "50.00" }) }));
