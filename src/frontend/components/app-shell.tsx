@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ClipboardList, LayoutDashboard, LogOut, Menu, Package, ShoppingBag, Truck, UserRound, Users, Warehouse, X, Settings2 } from 'lucide-react';
 import { apiFetch } from '@/frontend/lib/api-client';
 
-type User = { name: string; role: { name: string }; permissions: string[]; assignedStores: { id: string; name: string; isPrimary: boolean }[] };
+type User = { name: string; role: { name: string }; permissions: string[]; mustChangePassword?: boolean; assignedStores: { id: string; name: string; isPrimary: boolean }[] };
 const links = [
   { label: 'Overview', href: '/overview', icon: LayoutDashboard },
   { section: 'Operations' },
@@ -19,6 +19,7 @@ const links = [
   { label: 'Orders', href: '/orders', icon: ShoppingBag, permission: 'orders.view' },
   { section: 'System' },
   { label: 'Catalog Settings', href: '/settings/catalog', icon: Settings2, permission: 'catalog_settings.manage' },
+  { label: 'Access & Locations', href: '/settings/access', icon: Settings2, permissions: ['users.manage', 'roles.manage', 'settings.manage'] },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -32,24 +33,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    apiFetch<User>('auth/me').then((response) => { if (active) { setUser(response); const preferred = sessionStorage.getItem('bms_active_store'); setActiveStoreId(response.assignedStores.some((store) => store.id === preferred) ? preferred! : response.assignedStores.find((store) => store.isPrimary)?.id ?? response.assignedStores[0]?.id ?? ''); } }).catch((error: { status?: number }) => {
+    apiFetch<User>('auth/me').then((response) => { if (active) { setUser(response); const preferred = sessionStorage.getItem('bms_active_store'); setActiveStoreId(response.assignedStores.some((store) => store.id === preferred) ? preferred! : response.assignedStores.find((store) => store.isPrimary)?.id ?? response.assignedStores[0]?.id ?? ''); if (response.mustChangePassword && pathname !== '/change-password') router.replace('/change-password'); } }).catch((error: { status?: number }) => {
       if (active && error.status === 401) router.replace('/signin');
     }).finally(() => { if (active) setAuthChecked(true); });
     return () => { active = false; };
-  }, [router]);
+  }, [pathname, router]);
 
   async function signOut() {
     try { await apiFetch('auth/logout', { method: 'POST', body: '{}' }); } finally { router.replace('/signin'); }
   }
 
   const activeStore = user?.assignedStores.find((store) => store.id === activeStoreId);
-  if (!authChecked || !user) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#758482' }}>Loading your workspace…</div>;
+  if (!authChecked || !user || (user.mustChangePassword && pathname !== '/change-password')) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#758482' }}>Loading your workspace…</div>;
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
       <div className="brand"><div className="brand-mark"><ShoppingBag size={19} /></div><span className="brand-name">Sole &amp; Carry</span>{mobileOpen && <button className="mobile-menu" onClick={() => setMobileOpen(false)} aria-label="Close navigation"><X size={19} /></button>}</div>
       <nav aria-label="Main navigation">
-        {links.map((item) => 'section' in item ? <div className="nav-label" key={item.section}>{item.section}</div> : (!('permission' in item) || user.permissions.includes(item.permission)) && <Link key={item.href} href={item.href} className={`nav-link ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'active' : ''}`} onClick={() => setMobileOpen(false)}><item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span></Link>)}
+        {links.map((item) => 'section' in item ? <div className="nav-label" key={item.section}>{item.section}</div> : ((!('permission' in item) || user.permissions.includes(item.permission)) && (!('permissions' in item) || item.permissions.some((permission) => user.permissions.includes(permission)))) && <Link key={item.href} href={item.href} className={`nav-link ${pathname === item.href || pathname.startsWith(`${item.href}/`) ? 'active' : ''}`} onClick={() => setMobileOpen(false)}><item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span></Link>)}
       </nav>
       <div className="sidebar-foot">Business workspace · Dhaka, Bangladesh</div>
     </aside>

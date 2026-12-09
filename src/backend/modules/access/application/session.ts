@@ -36,6 +36,7 @@ export async function requireUser(requiredPermission?: string) {
     publicId: session.user.publicId,
     name: session.user.name,
     username: session.user.username,
+    mustChangePassword: session.user.mustChangePassword,
     role: { id: session.user.role.publicId, name: session.user.role.name },
     isAdministrator,
     permissions: permissionKeys,
