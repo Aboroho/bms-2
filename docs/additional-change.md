@@ -229,3 +229,9 @@
 - **Affected area:** `GET /orders/{orderId}/related-orders`.
 - **Decision:** Added store-scoped read output from original/exchange relationships, including related order number/status/date, covered original line snapshots/quantities, link state and timestamps.
 - **Reason:** Expose the operational exchange links without merging exchange prices or financials into the original order.
+
+## 2026-12-08 — Administrator exchange-goods receipt reversal
+
+- **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/reverse-goods-receipt`.
+- **Decision:** Restricted the versioned/idempotent reversal to the Administrator role with `exchanges.goods_receipt_override`. The transaction refuses any inspected receipt or insufficient Pending Inspection balance, marks receipt rows reversed rather than deleting them, decrements Pending Inspection, appends compensating inventory movements, and records the reason/activity.
+- **Reason:** Support the documented correction path while preserving physical receipt and inspection history.
