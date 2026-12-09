@@ -9,7 +9,7 @@
 - Catalog/product and variant listing/creation, customers, supplier listing/creation, inventory balances/adjustments, purchases and receiving with idempotency.
 - Order creation with integer-paisa BDT calculations, line/order fixed or percentage discounts, price permission checks, Bangladesh phone normalization, browser draft recovery, customer phone-match selection, pre-order release, hold/release, cancellation, confirmation, dispatch and dispatched-line delivery resolution. Order status history and activity entries are persisted. In-store sale applies stock movement transactionally.
 - Customer create/edit/archive/restore and guarded deletion APIs; order-time matching by normalized primary/alternate phone; customer edit/archive screens. Historical orders preserve their customer/address snapshots.
-- Initial reports, business-name/low-stock settings and activity-history screens. Reports disclose their limited provisional contribution calculation instead of labelling it net profit. In-transit transfer quantities now appear in stock valuation, counted once.
+- Inventory movement-history API and UI with bucket-level running balances and paged history. Initial reports, business-name/low-stock settings and activity-history screens. Reports disclose their limited provisional contribution calculation instead of labelling it net profit. In-transit transfer quantities now appear in stock valuation, counted once.
 - Added store transfers with draft creation, permission-scoped store/variant selection, atomic confirm-and-send stock deductions, destination-only full receipt, draft cancellation requiring a reason, immutable transfer movements and an in-transit valuation. Draft transfer editing and detailed timeline remain outstanding.
 - Added migration-column alignment checking to `npm run db:validate`; manual client generation uses the Prisma schema WASM and TypeScript generator so builds do not require downloading the Prisma schema-engine binary.
 - Updated Next.js to 16.5.1; production dependency audit (`npm audit --omit=dev`) reports 0 vulnerabilities.
@@ -29,14 +29,14 @@ The repo uses `src/app` for Next.js routes/pages, `src/frontend` for the API cli
 - `npm run db:validate` — passed, schema and migration scalar columns checked.
 - `npm run build` — passed with Next.js 16.5.1/Turbopack and route output.
 - `npm audit --omit=dev` — passed, zero production vulnerabilities.
-- Next 16 development preview on port 3001 started; `/login` and `/transfers` returned HTTP 200 and unauthenticated `/api/v1/auth/me` returned HTTP 401.
+- Next 16 development preview on port 3001 started; `/login`, `/transfers`, `/inventory` and `/customers` returned HTTP 200 and unauthenticated `/api/v1/auth/me` returned HTTP 401.
 - Vitest emitted a non-failing config-loader warning. Node available in this sandbox is 22.22.3, below the specified Node 24 engine. No MySQL server/client is available here; migration application, DB-backed integration tests, concurrency tests, and Hostinger capability checks have not been run. No end-to-end Playwright journeys have been run.
 
 ## Required remaining work / blockers
 
 1. Run final checks and a Next 16 preview smoke test; test with the required Node 24 runtime.
 2. Obtain a disposable MySQL 8/MariaDB database and verify the initial migration and seed, schema constraints/indexes/foreign keys, transaction behavior and migrations against the actual supported database. The current migration has only been mechanically checked for scalar-column presence; this is not proof of application or full schema equivalence.
-3. Implement the remaining specification modules and workflows: inventory movement-history UI, draft-transfer editing/detail timeline, catalog edit/archive, categories/brands/attributes/media; full customer detail and multiple-address management; order editing/bulk actions/admin override and courier state; courier submission/webhooks/events/provider configuration; returns/inspection, exchanges, refunds, courier-payment/COD reconciliation; user/role administration, notifications, full operational settings and exports.
+3. Implement the remaining specification modules and workflows: draft-transfer editing/detail timeline, catalog edit/archive, categories/brands/attributes/media; full customer detail and multiple-address management; order editing/bulk actions/admin override and courier state; courier submission/webhooks/events/provider configuration; returns/inspection, exchanges, refunds, courier-payment/COD reconciliation; user/role administration, notifications, full operational settings and exports.
 4. Improve API contract consistency, thin route handlers, audit completeness, idempotency/optimistic concurrency and cost/store authorization across every endpoint.
 5. Add database-backed integration and Playwright tests for authentication, product/stock, order dispatch, returns, exchanges, refunds and payment reconciliation; perform an architecture-boundary check.
 6. Commit `53b1512` has been pushed to `arena/6091e8df-bms-2` as an incremental delivery; continue pushing coherent completed phases to this same branch.
