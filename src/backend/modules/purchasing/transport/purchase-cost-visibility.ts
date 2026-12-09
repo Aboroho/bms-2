@@ -1,5 +1,5 @@
 export function redactPurchaseCosts(purchase:Record<string,unknown>):Record<string,unknown> {
- const safe={...purchase};delete safe.orderedTotal;
+ const safe={...purchase};delete safe.orderedTotal;delete safe.purchaseValue;
  if(Array.isArray(safe.lines))safe.lines=safe.lines.map((line)=>{if(typeof line!=="object"||line===null)return line;const visible={...(line as Record<string,unknown>)};delete visible.unitCost;delete visible.lineTotal;return visible;});
  return safe;
 }
