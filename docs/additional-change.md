@@ -217,3 +217,9 @@
 - **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/inspection`.
 - **Decision:** Added explicit per-receipt Restocked/Damaged outcomes, full pending-quantity validation, original-store balance movements from Pending Inspection to On-hand/Damaged, immutable inspection lines, actor/activity/idempotency, version checks, and conditional resolution of `exchange_goods_not_received` only when every linked original quantity has been received and inspected.
 - **Reason:** Preserve the original exchange order's COD/fulfilment path while accounting for returned original goods independently.
+
+## 2026-12-08 — Exchange completion and safe cancellation
+
+- **Affected area:** delivered exchange orders and existing `POST /orders/{orderId}/cancel` workflow.
+- **Decision:** When all replacement order lines become Delivered, pending exchange links complete and the original covered lines become Exchanged under BP-48 with version/history/activity. Cancelling an undelivered exchange order reverts covered original lines to Delivered, but is blocked if any original-goods receipt exists; the specified Administrator goods-receipt reversal endpoint is not yet implemented.
+- **Reason:** Keep exchange completion/cancellation coupled to the normal delivery/cancel transitions instead of introducing separate status mutations.
