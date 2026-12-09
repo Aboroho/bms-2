@@ -52,9 +52,14 @@ export default function OrderDetailsPage() {
     finally { setSaving(false); }
   }
   async function markLineDelivered(line: OrderLine) {
-    if (!order || !window.confirm(`Mark ${line.variantSku} as delivered?`)) return;
+    if (!order) return;
+    const quantityText = window.prompt(`Quantity delivered for ${line.variantSku} (1–${line.quantity}):`, String(line.quantity));
+    if (quantityText === null) return;
+    const quantity = Number(quantityText);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > line.quantity) { setError(`Enter a whole-number quantity from 1 to ${line.quantity}.`); return; }
+    if (!window.confirm(`Record ${quantity} of ${line.quantity} ${line.variantSku} as delivered?`)) return;
     setSaving(true); setError('');
-    try { await apiFetch(`orders/${order.id}/lines/${line.id}/status`, { method: 'POST', body: JSON.stringify({ version: order.version, status: 'delivered', confirmation: true }) }); await load(); }
+    try { await apiFetch(`orders/${order.id}/lines/${line.id}/status`, { method: 'POST', body: JSON.stringify({ version: order.version, status: 'delivered', quantity, confirmation: true }) }); await load(); }
     catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to update line status.'); }
     finally { setSaving(false); }
   }
