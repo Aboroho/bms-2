@@ -271,6 +271,16 @@ model UserStore {
   @@map("user_stores")
 }
 
+model LoginRateLimit {
+  keyHash String @id @db.Char(64) @map("key_hash")
+  attempts Int @default(0) @db.UnsignedInt
+  windowStartedAt DateTime @db.DateTime(3) @map("window_started_at")
+  blockedUntil DateTime? @db.DateTime(3) @map("blocked_until")
+  updatedAt DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  @@index([updatedAt])
+  @@map("auth_login_limits")
+}
+
 model UserSession {
   id         Int      @id @default(autoincrement()) @db.UnsignedInt
   tokenHash  String   @unique @db.Char(64) @map("token_hash")

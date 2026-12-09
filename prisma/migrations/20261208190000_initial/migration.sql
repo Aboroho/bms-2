@@ -907,3 +907,14 @@ CREATE TABLE `media_assets` (
   KEY `media_assets_uploaded_by_id_created_at_idx` (`uploaded_by_id`, `created_at`),
   CONSTRAINT `media_assets_uploaded_by_id_fkey` FOREIGN KEY (`uploaded_by_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `auth_login_limits` (
+  `key_hash` CHAR(64) NOT NULL,
+  `attempts` INT UNSIGNED NOT NULL DEFAULT 0,
+  `window_started_at` DATETIME(3) NOT NULL,
+  `blocked_until` DATETIME(3) NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`key_hash`),
+  KEY `auth_login_limits_blocked_until_idx` (`blocked_until`),
+  KEY `auth_login_limits_updated_at_idx` (`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
