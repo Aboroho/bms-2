@@ -37,6 +37,6 @@ The repo uses `src/app` for Next.js routes/pages, `src/frontend` for the API cli
 3. Implement the specification's missing business modules and routes: store transfers and movement history; catalog edit/archive, categories/brands/attributes/media; customer detail/edit/address/duplicate matching; order editing/bulk actions/admin override and courier state; courier submission/webhooks/events/provider configuration; returns/inspection, exchanges, refunds, courier-payment/COD reconciliation; user/role administration, notifications, full operational settings and exports.
 4. Improve API contract consistency, thin route handlers, audit completeness, idempotency/optimistic concurrency and cost/store authorization across every endpoint.
 5. Add database-backed integration and Playwright tests for authentication, product/stock, order dispatch, returns, exchanges, refunds and payment reconciliation; perform an architecture-boundary check.
-6. Push the completed work to the current branch after the phase checks. There has been no commit or push yet.
+6. Commit `53b1512` has been pushed to `arena/6091e8df-bms-2` as an incremental delivery; continue pushing coherent completed phases to this same branch.
 
 **Next action:** continue implementing the outstanding required modules and database-backed/end-to-end tests. Verify the schema and migration against the supported MySQL/MariaDB version and run the release checks on Node 24 before calling the system production-ready.
