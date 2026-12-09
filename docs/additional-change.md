@@ -205,3 +205,9 @@
 - **Affected area:** `POST /orders` exchange object and `ExchangeOrderLink` lifecycle.
 - **Decision:** Normal order creation now accepts an exchange selection only when the actor also has `exchanges.manage`; the original order store is checked. Within the same transaction as normal new-order creation, the selection is revalidated, linked original line quantities move from Delivered to Exchange Processing, `ExchangeOrderLink` records are written, original order version/history/activity are updated, and the selection is consumed. No original-item value is applied as a discount or COD offset.
 - **Reason:** Connect the short-lived selection transaction to the ordinary order pipeline while preserving atomicity and the exchange operational-link model.
+
+## 2026-12-08 — Exchange original-goods receipt
+
+- **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/receive-goods`.
+- **Decision:** Added an idempotent/versioned command to receive selected original exchange quantities at the original order's store. It revalidates active exchange links and remaining quantities, updates Pending Inspection balances, writes immutable exchange goods receipts and inventory movements, and keeps the exchange's financial/order workflow independent. A persistent `exchange_goods_not_received` warning is maintained until the follow-up inspection workflow is completed.
+- **Reason:** Record physical return receipt without selecting an arbitrary inventory location or changing COD on the exchange order.
