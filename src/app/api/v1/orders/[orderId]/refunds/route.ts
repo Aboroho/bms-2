@@ -1,0 +1,13 @@
+import { z } from "zod";
+import { createRefund, listRefunds } from "@/backend/modules/orders/application/refund-service";
+import { refundApiError } from "@/backend/modules/orders/transport/refund-api-errors";
+import { assertSameOrigin } from "@/backend/modules/access-control/transport/session-cookie";
+import { withPermissionApi } from "@/backend/shared/transport/authenticated-api";
+import { ApiHttpError, apiSuccessResponse } from "@/backend/shared/transport/api-handler";
+import { readUtf8Body } from "@/backend/shared/transport/request-body";
+
+export const runtime="nodejs";
+const keyPattern=/^[A-Za-z0-9._:-]{8,100}$/;
+const createSchema=z.object({amount:z.string().max(20).regex(/^\d+(?:\.\d{1,2})?$/),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),method:z.string().trim().min(1).max(40),reason:z.string().trim().min(1).max(60),note:z.string().trim().max(500).nullable(),orderLineId:z.string().length(26).nullable(),overrideLimit:z.boolean(),overrideReason:z.string().trim().max(500).nullable()}).strict();
+export const GET=withPermissionApi("orders.view",async(request,context)=>{const orderId=decodeURIComponent(new URL(request.url).pathname.split("/").at(-2)??"");try{return apiSuccessResponse(await listRefunds(orderId),context.requestId);}catch(e){if(e instanceof Error&&"reason"in e)throw refundApiError(e as import("@/backend/modules/orders/application/refund-service").RefundError);throw e;}});
+export const POST=withPermissionApi("refunds.record",async(request,context)=>{assertSameOrigin(request);const key=request.headers.get("Idempotency-Key");if(!key||!keyPattern.test(key))throw new ApiHttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Send a valid Idempotency-Key header.");if(!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))throw new ApiHttpError(400,"UNSUPPORTED_MEDIA_TYPE","Send the request as JSON.");let body:unknown;try{body=JSON.parse(await readUtf8Body(request,16*1024));}catch(e){if(e instanceof ApiHttpError)throw e;throw new ApiHttpError(400,"MALFORMED_JSON","The request body must contain valid JSON.");}const parsed=createSchema.safeParse(body);if(!parsed.success)throw new ApiHttpError(422,"VALIDATION_ERROR","Check the refund fields.",Object.fromEntries(parsed.error.issues.map(i=>[String(i.path[0]??"_request"),[i.message]])));const orderId=decodeURIComponent(new URL(request.url).pathname.split("/").at(-2)??"");try{const result=await createRefund(orderId,parsed.data,context.user.id,context.user.permissions,key);return apiSuccessResponse(result.data,context.requestId,{replayed:result.replayed},result.status);}catch(e){if(e instanceof Error&&"reason"in e)throw refundApiError(e as import("@/backend/modules/orders/application/refund-service").RefundError);throw e;}});

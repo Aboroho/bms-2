@@ -22,6 +22,12 @@ async function main(): Promise<void> {
     const passwordHash = existingAdministrator ? undefined : await requireBootstrapPassword(bootstrapPassword);
 
     await prisma.$transaction(async (transaction) => {
+      const refundOptions = [
+        ["refund_methods", "cash", "Cash"], ["refund_methods", "bkash", "bKash"], ["refund_methods", "nagad", "Nagad"], ["refund_methods", "bank_transfer", "Bank transfer"], ["refund_methods", "other", "Other"],
+        ["refund_reasons", "returned_item", "Returned item"], ["refund_reasons", "cancelled_order", "Cancelled order"], ["refund_reasons", "goodwill", "Goodwill"], ["refund_reasons", "other", "Other"],
+      ] as const;
+      await transaction.settingOption.createMany({ data: refundOptions.map(([settingGroup, code, label], sortOrder) => ({ settingGroup, code, label, sortOrder, isActive: true })), skipDuplicates: true });
+
       const settings = await transaction.businessSettings.findUnique({ where: { id: 1 } });
       if (!settings) {
         if (!businessName) throw new Error("BUSINESS_NAME is required to create initial business settings.");

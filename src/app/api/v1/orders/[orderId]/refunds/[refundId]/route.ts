@@ -1,0 +1,17 @@
+import { z } from "zod";
+import { changeRefund } from "@/backend/modules/orders/application/refund-service";
+import { refundApiError } from "@/backend/modules/orders/transport/refund-api-errors";
+import { assertSameOrigin } from "@/backend/modules/access-control/transport/session-cookie";
+import { withPermissionApi } from "@/backend/shared/transport/authenticated-api";
+import { ApiHttpError, apiSuccessResponse } from "@/backend/shared/transport/api-handler";
+import { readUtf8Body } from "@/backend/shared/transport/request-body";
+
+export const runtime="nodejs";
+const keyPattern=/^[A-Za-z0-9._:-]{8,100}$/;
+const patchSchema=z.object({version:z.number().int().min(1),reasonForChange:z.string().trim().min(5).max(500),amount:z.string().max(20).regex(/^\d+(?:\.\d{1,2})?$/),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),method:z.string().trim().min(1).max(40),reason:z.string().trim().min(1).max(60),note:z.string().trim().max(500).nullable(),orderLineId:z.string().length(26).nullable(),overrideLimit:z.boolean(),overrideReason:z.string().trim().max(500).nullable()}).strict();
+const deleteSchema=z.object({version:z.number().int().min(1),reasonForChange:z.string().trim().min(5).max(500)}).strict();
+async function body(request:Request,schema:z.ZodType){if(!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))throw new ApiHttpError(400,"UNSUPPORTED_MEDIA_TYPE","Send the request as JSON.");let value:unknown;try{value=JSON.parse(await readUtf8Body(request,16*1024));}catch(e){if(e instanceof ApiHttpError)throw e;throw new ApiHttpError(400,"MALFORMED_JSON","The request body must contain valid JSON.");}const parsed=schema.safeParse(value);if(!parsed.success)throw new ApiHttpError(422,"VALIDATION_ERROR","Check the submitted fields.",Object.fromEntries(parsed.error.issues.map(i=>[String(i.path[0]??"_request"),[i.message]])));return parsed.data as {version:number;reasonForChange:string;[key:string]:unknown};}
+function ids(request:Request){const parts=new URL(request.url).pathname.split("/");return{orderId:decodeURIComponent(parts.at(-3)??""),refundId:decodeURIComponent(parts.at(-1)??"")};}
+function key(request:Request){const value=request.headers.get("Idempotency-Key");if(!value||!keyPattern.test(value))throw new ApiHttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Send a valid Idempotency-Key header.");return value;}
+export const PATCH=withPermissionApi("refunds.manage",async(request,context)=>{assertSameOrigin(request);const input=await body(request,patchSchema),{orderId,refundId}=ids(request);try{const result=await changeRefund(orderId,refundId,input as never,context.user.id,context.user.permissions,key(request));return apiSuccessResponse(result.data,context.requestId,{replayed:result.replayed},result.status);}catch(e){if(e instanceof Error&&"reason"in e)throw refundApiError(e as import("@/backend/modules/orders/application/refund-service").RefundError);throw e;}});
+export const DELETE=withPermissionApi("refunds.manage",async(request,context)=>{assertSameOrigin(request);const input=await body(request,deleteSchema),{orderId,refundId}=ids(request);try{const result=await changeRefund(orderId,refundId,input as never,context.user.id,context.user.permissions,key(request),true);return apiSuccessResponse(result.data,context.requestId,{replayed:result.replayed},result.status);}catch(e){if(e instanceof Error&&"reason"in e)throw refundApiError(e as import("@/backend/modules/orders/application/refund-service").RefundError);throw e;}});

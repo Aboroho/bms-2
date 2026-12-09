@@ -287,3 +287,9 @@
 - **Affected area:** `GET /api/v1/activity`, `GET /api/v1/activity/{activityId}`, and `/activity`.
 - **Decision:** Added permission-gated, read-only activity search with user/module/action/record/date filters, Dhaka-inclusive date boundaries, pagination, and before/after detail display. Audit payloads remain read-only and the screen shows system actions distinctly.
 - **Reason:** Implement the specified audit trail browsing workflow using existing append-only activity records.
+
+## 2026-12-08 — Refund accounting workflow
+
+- **Affected area:** Order refund list/create/edit/void APIs and order detail UI.
+- **Decision:** Added refundable-balance summaries, active configured methods/reasons, Dhaka-local refund dates, line eligibility, collected-amount caps, permission-gated override reasons, optimistic order/refund version changes, idempotent mutations, immutable void records, activity entries, and create/void controls in order details. Seed now idempotently adds initial refund methods and reasons.
+- **Reason:** Complete the refund accounting workflow before implementing profit reporting; exchange creation itself remains financially neutral.
