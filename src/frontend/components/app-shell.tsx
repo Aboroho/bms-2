@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, ArrowLeftRight, BarChart3, Bell, Boxes, ChevronDown, CircleDollarSign, LayoutDashboard, LogOut, Menu, Package, Plus, ShoppingBag, ShoppingCart, Users, Warehouse, X } from "lucide-react";
+import { Activity, ArrowLeftRight, BarChart3, Bell, Boxes, ChevronDown, LayoutDashboard, LogOut, Menu, Package, Plus, ShoppingBag, ShoppingCart, Users, Warehouse, X } from "lucide-react";
 import { get, post } from "@/frontend/lib/api-client";
 import { ActiveStoreContext, type StoreOption } from "@/frontend/lib/store-context";
 type User = { id: string; name: string; role: { name: string }; permissions: string[]; assignedStores: StoreOption[] };
@@ -12,7 +12,7 @@ const navigation = [
  { group:"CATALOG", links:[{label:"Products",href:"/products",icon:Package,permission:"products.view"},{label:"Inventory",href:"/inventory",icon:Boxes,permission:"inventory.view"},{label:"Transfers",href:"/transfers",icon:ArrowLeftRight,permission:"transfers.view"}] },
  { group:"PURCHASING", links:[{label:"Purchases",href:"/purchases",icon:ShoppingBag,permission:"purchases.view"},{label:"Suppliers",href:"/suppliers",icon:Users,permission:"suppliers.view"}] },
  { group:"PEOPLE", links:[{label:"Customers",href:"/customers",icon:Users,permission:"customers.view"}] },
- { group:"INSIGHTS", links:[{label:"Reports",href:"/reports",icon:BarChart3,permission:"reports.view"},{label:"Payments",href:"/payments",icon:CircleDollarSign,permission:"payments.view"}] },
+ { group:"INSIGHTS", links:[{label:"Reports",href:"/reports",icon:BarChart3,permission:"reports.view"}] },
  { group:"ADMINISTRATION", links:[{label:"Activity history",href:"/activity",icon:Activity,permission:"activity.view"},{label:"Settings",href:"/settings",icon:Warehouse,permission:"settings.manage"}] },
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {

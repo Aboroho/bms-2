@@ -102,6 +102,10 @@ model User {
   sessions UserSession[]
   activityLogs ActivityLog[]
   orderStatusHistory OrderStatusHistory[]
+  createdTransfers Transfer[] @relation("transfer_created_by")
+  sentTransfers Transfer[] @relation("transfer_sent_by")
+  receivedTransfers Transfer[] @relation("transfer_received_by")
+  cancelledTransfers Transfer[] @relation("transfer_cancelled_by")
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
   @@index([roleId])
   @@map("users")
@@ -234,6 +238,10 @@ model Transfer {
   cancelledAt DateTime? @map("cancelled_at") @db.DateTime(3)
   sourceStore Store @relation("transfer_source",fields:[sourceStoreId],references:[id],onDelete:Restrict)
   destinationStore Store @relation("transfer_destination",fields:[destinationStoreId],references:[id],onDelete:Restrict)
+  createdBy User @relation("transfer_created_by",fields:[createdById],references:[id],onDelete:Restrict)
+  sentBy User? @relation("transfer_sent_by",fields:[sentById],references:[id],onDelete:SetNull)
+  receivedBy User? @relation("transfer_received_by",fields:[receivedById],references:[id],onDelete:SetNull)
+  cancelledBy User? @relation("transfer_cancelled_by",fields:[cancelledById],references:[id],onDelete:SetNull)
   lines TransferLine[]
   @@index([sourceStoreId,status,createdAt])
   @@index([destinationStoreId,status,createdAt])
