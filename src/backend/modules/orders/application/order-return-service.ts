@@ -7,7 +7,7 @@ import { createPublicId } from "@/backend/shared/domain/public-id";
 import { canonicalJson } from "@/backend/shared/domain/canonical-json";
 import { OrderCommandError } from "@/backend/modules/orders/application/order-service";
 const TTL=48*60*60*1000;
-const returnReasons=new Set(["wrong_size","wrong_item","defective","customer_changed_mind","other"]);
+const returnReasons=new Set(["wrong_size","wrong_item","defective","customer_changed_mind","courier_return","other"]);
 const safeJson=(value:unknown)=>JSON.parse(JSON.stringify(value,(_key,item)=>typeof item==="bigint"?item.toString():item)) as Prisma.InputJsonValue;
 export async function startReturn(orderPublicId:string,input:{version:number;reason:string;note?:string|null;lines:Array<{orderLineId:string;quantity:number}>},actorPublicId:string,clientKey:string){
  if(!returnReasons.has(input.reason)||(input.reason==="other"&&!input.note?.trim()))throw new OrderCommandError("INVALID_RETURN_REASON");

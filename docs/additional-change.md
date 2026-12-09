@@ -247,3 +247,10 @@
 - **Affected area:** `PATCH /orders/{orderId}` and Orders detail editor.
 - **Decision:** Added complete-state line and pricing edits for Pending, Pre-order, On Hold, and Confirmed orders. Confirmed edits release old reservations, validate all replacement quantities at the selected store, then atomically reserve the complete new state. Line-level before/after revisions, status history, activity and idempotency are stored. Pending orders become Pre-order when newly edited quantities are unavailable; Pre-orders remain explicit until staff move them to Pending. Ready-to-Dispatch is blocked pending courier synchronization; dispatched edits remain blocked pending a consequence preview flow. UI edits existing line quantities/prices, can add active variants and remove existing lines (when `products.view` is present), and edits delivery charge/notes while preserving discounts and allowing order-only customer/address snapshot changes without modifying the customer master.
 - **Reason:** Implement safe state-dependent edits without falsely claiming courier-side changes have synchronized or allowing post-dispatch stock changes without preview.
+
+
+## 2026-12-08 — Partially delivered line resolution
+
+- **Affected area:** `POST /orders/{orderId}/lines/resolve-partial-delivery`, manual Orders detail actions, and return reason validation.
+- **Decision:** Added independent per-line delivery/return decisions. Delivered lines reuse the manual delivery service; Return Processing decisions invoke the existing return flow with the full unresolved line quantity and its configured audit trail. The orchestrator advances optimistic versions after each success, reports blocked lines without suppressing other outcomes, and derives retry keys per decision. Return decisions additionally require `returns.manage`. Added the documented `courier_return` return reason.
+- **Reason:** Allow staff to resolve courier partial-delivery ambiguity through existing inventory/status workflows rather than a second status mutation implementation.
