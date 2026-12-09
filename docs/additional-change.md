@@ -162,8 +162,8 @@
 
 ## 2026-12-08 — Initial order creation API
 
-- **Affected area:** `POST /orders`.
+- **Affected area:** `GET/POST /orders` and `GET /orders/{orderId}`.
 - **Missing or changed:** The central order create route was specified but absent; the schema stores order/line snapshots, inventory state, and status history.
-- **Decision:** Add an idempotent transaction for online and in-store orders. It validates assigned store/active variants, accepts existing or newly created customer snapshots, calculates prices/discounts with Decimal arithmetic, marks online orders `pre_order` when Available stock is short, and creates in-store orders directly as Delivered while deducting On-hand, recording cost snapshots and movements. Manual price changes require `orders.edit_price`. Reject exchange payloads for now rather than silently omitting exchange state.
+- **Decision:** Add store-scoped order search/list and detail reads plus an idempotent create transaction for online and in-store orders. Creation validates assigned store/active variants, accepts existing or newly created customer snapshots, calculates prices/discounts with Decimal arithmetic, marks online orders `pre_order` when Available stock is short, and creates in-store orders directly as Delivered while deducting On-hand, recording cost snapshots and movements. Detail responses omit cost snapshots without `costs.view`. Manual price changes require `orders.edit_price`. Reject exchange payloads for now rather than silently omitting exchange state.
 - **Reason:** Establish a first vertical order-creation path with server-authoritative financials and no client-side stock mutations.
 - **Owner approval:** No business rules changed. Order list/detail/edit, confirmation/reservation, dispatch and status actions, return/exchange, courier and settlement workflows, and MariaDB concurrency tests remain pending.
