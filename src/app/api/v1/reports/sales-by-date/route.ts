@@ -5,7 +5,7 @@ import { db } from '@/backend/infrastructure/database/client';
 import { requireUser } from '@/backend/modules/access/application/session';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
-const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => { const time = Date.parse(`${value}T00:00:00Z`); return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value; });
 function localDate(value: Date) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value); }
 function fromLocalDate(value: string) { return new Date(`${value}T00:00:00+06:00`); }
 type Day = { date: string; orderIds: Set<number>; units: number; gross: Decimal; discounts: Decimal; netSales: Decimal; deliveryCharge: Decimal; customerCollectable: Decimal; collected: Decimal; settled: Decimal };
