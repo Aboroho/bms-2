@@ -15,7 +15,8 @@ export async function GET(request: Request) {
     if (storeParam && !stores.length) throw new AppError(404, 'STORE_NOT_FOUND', 'Store not found or inactive.');
     const storeIds = stores.map((store) => store.id);
     const canSeeCosts = user.permissions.includes('costs.view'); const lowOnly = search.get('lowOnly') === 'true';
-    const page = Math.max(1, Number(search.get('page') ?? 1) || 1); const perPage = Math.min(100, Math.max(1, Number(search.get('perPage') ?? 50) || 50));
+    const rawPage = Number(search.get('page') ?? 1); const rawPerPage = Number(search.get('perPage') ?? 50);
+    const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100000) : 1; const perPage = Number.isSafeInteger(rawPerPage) && rawPerPage > 0 ? Math.min(rawPerPage, 100) : 50;
     const settings = await db.businessSettings.findUnique({ where: { id: 1 }, select: { globalLowStock: true } }); const globalThreshold = settings?.globalLowStock ?? 5;
     if (!storeIds.length) return success({ rows: [], stores: stores.map((store) => ({ id: store.publicId, name: store.name })), canSeeCosts, meta: { page, perPage, totalItems: 0, totalPages: 0, dateBasis: 'current balances', lowOnly } }, requestId);
     const variants = await db.productVariant.findMany({

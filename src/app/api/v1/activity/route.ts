@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   const requestId = randomUUID();
   try {
     await requireUser('activity.view'); const search = new URL(request.url).searchParams;
-    const page = Math.max(1, Number(search.get('page') ?? 1) || 1); const perPage = Math.min(100, Math.max(1, Number(search.get('perPage') ?? 25) || 25));
+    const rawPage = Number(search.get('page') ?? 1); const rawPerPage = Number(search.get('perPage') ?? 25);
+    const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100000) : 1; const perPage = Number.isSafeInteger(rawPerPage) && rawPerPage > 0 ? Math.min(rawPerPage, 100) : 25;
     const from = search.get('from'); const to = search.get('to');
     if ((from && (!dayPattern.test(from) || !validDay(from))) || (to && (!dayPattern.test(to) || !validDay(to))) || (from && to && from > to)) throw new AppError(422, 'INVALID_DATE_RANGE', 'Use YYYY-MM-DD for activity date filters.');
     const date = from || to ? { ...(from ? { gte: localStart(from) } : {}), ...(to ? { lt: new Date(localStart(to).getTime() + 86_400_000) } : {}) } : undefined;
