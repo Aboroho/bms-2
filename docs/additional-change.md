@@ -103,3 +103,11 @@
 - **Decision:** Add initial paginated list, detail, and idempotent create operations. Creation snapshots product/variant labels, validates active supplier/store/variants, checks store access, computes line and ordered totals, records activity, and persists the idempotency response. List/detail cost fields follow the purchase permission contract; editing, cancellation, and receiving are not implemented yet.
 - **Reason:** Implement the first purchasing dependency while preserving purchase history and using the existing schema without claiming receipt behavior.
 - **Owner approval:** No business rules changed. Receipt transaction/cost recalculation and MariaDB-backed verification remain pending.
+
+## 2026-12-08 — Purchase receiving lifecycle foundation
+
+- **Affected area:** `POST /purchases/{purchaseId}/receipts`.
+- **Missing or changed:** The receipt route was specified but no receiving service existed. The schema has receipt batches/lines and stock movement rows, but no dedicated over-receive reason column.
+- **Decision:** Add an optimistic-versioned and idempotent receipt transaction that validates date/quantities/store, records batch lines and over-received amounts, updates On-hand/movement rows, Average Cost (using total non-damaged global stock), variant Purchase Cost, purchase status, activity, and replay record atomically. Over-receiving requires `purchases.receive_over` and a reason; record that reason in activity because the receipt schema has no reason field. Redact actual and average cost values from the API response unless `costs.view` is granted.
+- **Reason:** Implement the specified receiving flow against the existing schema while maintaining atomic ledger writes and cost confidentiality.
+- **Owner approval:** No business rules changed. SQL transaction isolation, concurrent receipts, sequence uniqueness, and average-cost results require MariaDB-backed tests, which are unavailable in this environment.
