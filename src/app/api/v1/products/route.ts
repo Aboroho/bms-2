@@ -5,7 +5,7 @@ import { db } from '@/backend/infrastructure/database/client';
 import { requireUser } from '@/backend/modules/access/application/session';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
-const querySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED', 'ALL']).default('ACTIVE') });
+const querySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED', 'ALL']).default('ACTIVE'), categoryId: z.string().optional(), brandId: z.string().optional(), minPrice: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).optional(), maxPrice: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).optional(), hasDiscountPrice: z.enum(['true', 'false']).transform((value) => value === 'true').optional() }).refine((value) => !value.minPrice || !value.maxPrice || new Decimal(value.minPrice).lte(value.maxPrice));
 const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).transform((n) => n);
 const createSchema = z.object({ sku: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(), categoryId: z.string().min(1), brandId: z.string().optional(), purchaseCost: money.default('0.00'), sellingPrice: money, discountPrice: money.nullable().optional(), imageUrl: z.string().url().max(2048).nullable().optional(), variants: z.array(z.object({ sku: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(180), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional() })).min(1).max(100) }).strict();
 
@@ -17,8 +17,8 @@ export async function GET(request: Request) {
     const user = await requireUser('products.view');
     const params = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!params.success) throw new AppError(400, 'INVALID_QUERY', 'One or more list filters are invalid.');
-    const { page, perPage, search, status = 'ACTIVE' } = params.data;
-    const where = { ...(status !== 'ALL' ? { status } : {}), ...(search ? { OR: [{ title: { contains: search } }, { sku: { contains: search } }, { variants: { some: { sku: { contains: search } } } }] } : {}) };
+    const { page, perPage, search, status = 'ACTIVE', categoryId, brandId, minPrice, maxPrice, hasDiscountPrice } = params.data;
+    const where = { ...(status !== 'ALL' ? { status } : {}), ...(categoryId ? { category: { publicId: categoryId } } : {}), ...(brandId ? { brand: { publicId: brandId } } : {}), ...(minPrice || maxPrice ? { sellingPrice: { ...(minPrice ? { gte: minPrice } : {}), ...(maxPrice ? { lte: maxPrice } : {}) } } : {}), ...(hasDiscountPrice === undefined ? {} : { discountPrice: hasDiscountPrice ? { not: null } : null }), ...(search ? { OR: [{ title: { contains: search } }, { sku: { contains: search } }, { variants: { some: { sku: { contains: search } } } }] } : {}) };
     const [rows, totalItems] = await db.$transaction([
       db.product.findMany({ where, include: { category: true, brand: true, variants: { include: { balances: true } } }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * perPage, take: perPage }),
       db.product.count({ where }),
