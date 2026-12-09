@@ -52,6 +52,8 @@ export async function POST(request: Request) {
     }
     const product = await db.$transaction(async (tx) => {
       if (await tx.product.findFirst({ where: { sku: { in: catalogSkus } } }) || await tx.productVariant.findFirst({ where: { sku: { in: catalogSkus } } })) throw new AppError(409, 'DUPLICATE_CATALOG_SKU', 'Product or variant SKU is already in use.');
+      if (input.categoryId) { const category = await tx.category.findUnique({ where: { publicId: input.categoryId } }); if (!category || category.status !== 'ACTIVE') throw new AppError(422, 'INVALID_CATEGORY', 'Choose an active category.'); }
+      if (input.brandId) { const brand = await tx.brand.findUnique({ where: { publicId: input.brandId } }); if (!brand || brand.status !== 'ACTIVE') throw new AppError(422, 'INVALID_BRAND', 'Choose an active brand.'); }
       const record = await tx.product.create({ data: {
         sku: input.sku, title: input.title, slug: slugify(input.title), description: input.description,
         category: input.categoryId ? { connect: { publicId: input.categoryId } } : undefined,

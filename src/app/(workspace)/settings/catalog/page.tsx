@@ -1,0 +1,47 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, Save, Trash2, RefreshCw } from 'lucide-react';
+import { apiFetch } from '@/frontend/lib/api-client';
+
+type Category = { id: string; name: string; parentId: string | null; status: 'ACTIVE' | 'INACTIVE'; productCount: number; childCount: number };
+type Brand = { id: string; name: string; status: 'ACTIVE' | 'INACTIVE'; productCount: number };
+
+export default function CatalogSettingsPage() {
+  const [categories, setCategories] = useState<Category[]>([]); const [brands, setBrands] = useState<Brand[]>([]);
+  const [categoryName, setCategoryName] = useState(''); const [parentId, setParentId] = useState(''); const [brandName, setBrandName] = useState('');
+  const [categoryDrafts, setCategoryDrafts] = useState<Record<string, Partial<Category>>>({}); const [brandDrafts, setBrandDrafts] = useState<Record<string, Partial<Brand>>>({});
+  const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try { const [c, b] = await Promise.all([apiFetch<Category[]>('catalog/categories'), apiFetch<Brand[]>('catalog/brands')]); setCategories(c); setBrands(b); setCategoryDrafts({}); setBrandDrafts({}); }
+    catch (issue) { setError(issue instanceof Error ? issue.message : 'Could not load catalog settings.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    Promise.all([apiFetch<Category[]>('catalog/categories'), apiFetch<Brand[]>('catalog/brands')]).then(([c, b]) => { if (active) { setCategories(c); setBrands(b); } }).catch((issue) => { if (active) setError(issue instanceof Error ? issue.message : 'Could not load catalog settings.'); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  async function addCategory(event: React.FormEvent) { event.preventDefault(); setError(''); try { await apiFetch('catalog/categories', { method: 'POST', body: JSON.stringify({ name: categoryName, parentId: parentId || null }) }); setCategoryName(''); setParentId(''); setNotice('Category added.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to add category.'); } }
+  async function addBrand(event: React.FormEvent) { event.preventDefault(); setError(''); try { await apiFetch('catalog/brands', { method: 'POST', body: JSON.stringify({ name: brandName }) }); setBrandName(''); setNotice('Brand added.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to add brand.'); } }
+  async function saveCategory(item: Category) { const draft = categoryDrafts[item.id] ?? {}; try { await apiFetch(`catalog/categories/${item.id}`, { method: 'PATCH', body: JSON.stringify({ name: draft.name ?? item.name, parentId: draft.parentId === undefined ? item.parentId : draft.parentId || null, status: draft.status ?? item.status }) }); setNotice('Category updated.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to update category.'); } }
+  async function deleteCategory(item: Category) { if (!window.confirm(`Permanently delete ${item.name}?`)) return; try { await apiFetch(`catalog/categories/${item.id}`, { method: 'DELETE' }); setNotice('Category deleted.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to delete category.'); } }
+  async function saveBrand(item: Brand) { const draft = brandDrafts[item.id] ?? {}; try { await apiFetch(`catalog/brands/${item.id}`, { method: 'PATCH', body: JSON.stringify({ name: draft.name ?? item.name, status: draft.status ?? item.status }) }); setNotice('Brand updated.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to update brand.'); } }
+  async function deleteBrand(item: Brand) { if (!window.confirm(`Permanently delete ${item.name}?`)) return; try { await apiFetch(`catalog/brands/${item.id}`, { method: 'DELETE' }); setNotice('Brand deleted.'); await load(); } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to delete brand.'); } }
+  const field: React.CSSProperties = { padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 8, background: 'white', color: 'var(--ink)' };
+  return <div className="page-wrap">
+    <div className="page-heading"><div><div className="eyebrow">ADMINISTRATION</div><h1>Catalog settings</h1><p>Manage product categories and brands.</p></div><button className="button button-secondary" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button></div>
+    {error && <div role="alert" className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}{notice && <div role="status" className="alert alert-success" style={{ marginBottom: 14 }}>{notice}</div>}
+    {loading ? <div className="card" style={{ padding: 24 }}>Loading settings…</div> : <div style={{ display: 'grid', gap: 20 }}>
+      <section className="card" style={{ padding: 20 }}><h2 style={{ margin: '0 0 15px' }}>Categories</h2>
+        <form onSubmit={addCategory} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}><input aria-label="New category name" style={{ ...field, flex: '1 1 220px' }} value={categoryName} onChange={(e) => setCategoryName(e.target.value)} placeholder="Category name" required maxLength={120} /><select aria-label="Parent category" style={field} value={parentId} onChange={(e) => setParentId(e.target.value)}><option value="">Top-level category</option>{categories.filter((c) => c.status === 'ACTIVE').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button className="button button-primary"><Plus size={15} /> Add category</button></form>
+        <div style={{ overflowX: 'auto' }}><table className="data-table"><thead><tr><th>Category</th><th>Parent</th><th>Products</th><th>Status</th><th>Actions</th></tr></thead><tbody>{categories.map((item) => { const draft = categoryDrafts[item.id] ?? {}; return <tr key={item.id}><td><input aria-label={`${item.name} name`} style={field} value={draft.name ?? item.name} onChange={(e) => setCategoryDrafts((old) => ({ ...old, [item.id]: { ...old[item.id], name: e.target.value } }))} maxLength={120} /></td><td><select aria-label={`${item.name} parent`} style={field} value={(draft.parentId === undefined ? item.parentId : draft.parentId) ?? ''} onChange={(e) => setCategoryDrafts((old) => ({ ...old, [item.id]: { ...old[item.id], parentId: e.target.value || null } }))}><option value="">Top level</option>{categories.filter((c) => c.id !== item.id && c.status === 'ACTIVE').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></td><td>{item.productCount}</td><td><select aria-label={`${item.name} status`} style={field} value={draft.status ?? item.status} onChange={(e) => setCategoryDrafts((old) => ({ ...old, [item.id]: { ...old[item.id], status: e.target.value as Category['status'] } }))}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td><td><div style={{ display: 'flex', gap: 6 }}><button className="button button-secondary" onClick={() => void saveCategory(item)} aria-label={`Save ${item.name}`}><Save size={14} /></button><button className="button button-secondary" onClick={() => void deleteCategory(item)} aria-label={`Delete ${item.name}`} disabled={item.productCount > 0 || item.childCount > 0}><Trash2 size={14} /></button></div></td></tr>; })}{categories.length === 0 && <tr><td colSpan={5}>No categories yet.</td></tr>}</tbody></table></div>
+      </section>
+      <section className="card" style={{ padding: 20 }}><h2 style={{ margin: '0 0 15px' }}>Brands</h2>
+        <form onSubmit={addBrand} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}><input aria-label="New brand name" style={{ ...field, flex: '1 1 220px' }} value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Brand name" required maxLength={120} /><button className="button button-primary"><Plus size={15} /> Add brand</button></form>
+        <div style={{ overflowX: 'auto' }}><table className="data-table"><thead><tr><th>Brand</th><th>Products</th><th>Status</th><th>Actions</th></tr></thead><tbody>{brands.map((item) => { const draft = brandDrafts[item.id] ?? {}; return <tr key={item.id}><td><input aria-label={`${item.name} name`} style={field} value={draft.name ?? item.name} onChange={(e) => setBrandDrafts((old) => ({ ...old, [item.id]: { ...old[item.id], name: e.target.value } }))} maxLength={120} /></td><td>{item.productCount}</td><td><select aria-label={`${item.name} status`} style={field} value={draft.status ?? item.status} onChange={(e) => setBrandDrafts((old) => ({ ...old, [item.id]: { ...old[item.id], status: e.target.value as Brand['status'] } }))}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td><td><div style={{ display: 'flex', gap: 6 }}><button className="button button-secondary" onClick={() => void saveBrand(item)} aria-label={`Save ${item.name}`}><Save size={14} /></button><button className="button button-secondary" onClick={() => void deleteBrand(item)} aria-label={`Delete ${item.name}`} disabled={item.productCount > 0}><Trash2 size={14} /></button></div></td></tr>; })}{brands.length === 0 && <tr><td colSpan={4}>No brands yet.</td></tr>}</tbody></table></div>
+      </section>
+    </div>}
+  </div>;
+}
