@@ -159,3 +159,11 @@
 - **Decision:** Add a `customers.view`-filtered navigation item and responsive customer directory with server search/pagination, create/detail/edit/archive/restore controls, and saved-address review/add. All browser requests use the same-origin API client; cost/summary metrics not returned by the APIs are not fabricated.
 - **Reason:** Connect the new customer APIs to an initial operational screen while avoiding mock customer data.
 - **Owner approval:** No business rules changed. Address edit/delete/set-default controls, customer-value summaries, and order-entry integration are pending.
+
+## 2026-12-08 — Initial order creation API
+
+- **Affected area:** `POST /orders`.
+- **Missing or changed:** The central order create route was specified but absent; the schema stores order/line snapshots, inventory state, and status history.
+- **Decision:** Add an idempotent transaction for online and in-store orders. It validates assigned store/active variants, accepts existing or newly created customer snapshots, calculates prices/discounts with Decimal arithmetic, marks online orders `pre_order` when Available stock is short, and creates in-store orders directly as Delivered while deducting On-hand, recording cost snapshots and movements. Manual price changes require `orders.edit_price`. Reject exchange payloads for now rather than silently omitting exchange state.
+- **Reason:** Establish a first vertical order-creation path with server-authoritative financials and no client-side stock mutations.
+- **Owner approval:** No business rules changed. Order list/detail/edit, confirmation/reservation, dispatch and status actions, return/exchange, courier and settlement workflows, and MariaDB concurrency tests remain pending.
