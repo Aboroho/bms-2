@@ -241,3 +241,9 @@
 - **Affected area:** `POST /orders/{orderId}/dispatch` and Orders detail action.
 - **Decision:** Added a confirmation- and version-gated transaction for Ready to Dispatch orders. It validates one active reservation per line, atomically deducts On-hand/releases Reserved, captures current Average Cost, records both bucket movements, dispatches every line, and updates order status/history/activity/idempotency. The UI shows the action only for `orders.dispatch` users and requires an explicit physical-handoff confirmation.
 - **Reason:** Implement BP-52 without conflating provider submission (still outstanding) with physical handoff.
+
+## 2026-12-08 — Versioned order editing
+
+- **Affected area:** `PATCH /orders/{orderId}` and Orders detail editor.
+- **Decision:** Added complete-state line and pricing edits for Pending, Pre-order, On Hold, and Confirmed orders. Confirmed edits release old reservations, validate all replacement quantities at the selected store, then atomically reserve the complete new state. Line-level before/after revisions, status history, activity and idempotency are stored. Pending orders become Pre-order when newly edited quantities are unavailable; Pre-orders remain explicit until staff move them to Pending. Ready-to-Dispatch is blocked pending courier synchronization; dispatched edits remain blocked pending a consequence preview flow. UI currently edits existing lines' quantities/prices, delivery charge and notes while preserving discounts/customer snapshot.
+- **Reason:** Implement safe state-dependent edits without falsely claiming courier-side changes have synchronized or allowing post-dispatch stock changes without preview.
