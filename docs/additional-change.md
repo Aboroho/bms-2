@@ -135,3 +135,11 @@
 - **Decision:** Add the documented `/stock` alias, enforce the existing inventory store-read scope, and return a zero-valued store result when no balance row exists yet.
 - **Reason:** Make the contract path available to catalog/product screens without duplicating inventory data or permitting writes.
 - **Owner approval:** No business rules changed. Consolidated stock hints on product list/detail are still caller-specific and remain a frontend integration task.
+
+## 2026-12-08 — Customer lookup and creation API foundation
+
+- **Affected area:** `GET/POST /customers`, `POST /customers/match-phone`, and `GET /customers/{customerId}`.
+- **Missing or changed:** Customer APIs were specified but absent. The schema stores primary/alternative contacts as `CustomerPhone` rows and has no unique phone constraint.
+- **Decision:** Add customer list/detail, active phone matching, and idempotent create with nested contact/address rows, one optional default address, order count, and last order date. Normalize Bangladesh local `01...`, `8801...`, and `+8801...` numbers; phones remain non-unique and matching returns all active customers. Do not compute customer purchase-value summaries until the excluded-order-state rules referenced by the spec are available.
+- **Reason:** Build the data-entry and customer-matching foundation without merging records or claiming a cash/purchase metric from incomplete order-state rules.
+- **Owner approval:** No business rules changed. Customer update/archive/restore/delete, address CRUD, and order integration remain pending.

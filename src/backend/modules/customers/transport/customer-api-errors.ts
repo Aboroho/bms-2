@@ -1,0 +1,4 @@
+import { ApiHttpError } from "@/backend/shared/transport/api-handler";
+import { CustomerCommandError } from "@/backend/modules/customers/application/customer-service";
+const map:Record<string,[number,string,string]>={ACTOR_NOT_FOUND:[401,"UNAUTHENTICATED","Sign in to continue."],CUSTOMER_NOT_FOUND:[404,"NOT_FOUND","The customer was not found."],INVALID_PHONE:[422,"INVALID_PHONE","Enter a valid Bangladesh phone number."],DUPLICATE_PHONE:[422,"DUPLICATE_PHONE","Primary and alternative phone numbers must differ."],INVALID_CUSTOMER:[422,"VALIDATION_ERROR","Enter valid customer details."],IDEMPOTENCY_KEY_REUSED:[409,"IDEMPOTENCY_KEY_REUSED","This idempotency key was already used for another request."]};
+export function customerApiError(error:CustomerCommandError){const[status,code,message]=map[error.reason]??[409,"CUSTOMER_CONFLICT","The customer operation could not be completed."];return new ApiHttpError(status,code,message);}

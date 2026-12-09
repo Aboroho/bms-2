@@ -1,0 +1,12 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const mocks=vi.hoisted(()=>({getSessionUser:vi.fn(),listCustomers:vi.fn(),createCustomer:vi.fn(),matchCustomersByPhone:vi.fn(),getCustomer:vi.fn(),CustomerCommandError:class CustomerCommandError extends Error{constructor(readonly reason:string){super(reason);}}}));
+vi.mock("@/backend/modules/access-control/application/auth-service",()=>({getSessionUser:mocks.getSessionUser}));
+vi.mock("@/backend/modules/customers/application/customer-service",()=>({listCustomers:mocks.listCustomers,createCustomer:mocks.createCustomer,matchCustomersByPhone:mocks.matchCustomersByPhone,getCustomer:mocks.getCustomer,CustomerCommandError:mocks.CustomerCommandError}));
+import { GET, POST } from "@/app/api/v1/customers/route";
+import { POST as matchPhone } from "@/app/api/v1/customers/match-phone/route";
+beforeEach(()=>{vi.clearAllMocks();mocks.getSessionUser.mockResolvedValue({id:"usr_admin",name:"Admin",role:{id:"role_admin",name:"Administrator"},assignedStores:[],permissions:["customers.view","customers.create"],mustChangePassword:false});});
+describe("customer APIs",()=>{
+ it("lists customers with pagination",async()=>{mocks.listCustomers.mockResolvedValue({data:[],meta:{page:1,perPage:25,totalItems:0,totalPages:0}});const response=await GET(new Request("https://app.example.test/api/v1/customers",{headers:{cookie:"bms_session=session"}}));expect(response.status).toBe(200);expect(mocks.listCustomers).toHaveBeenCalledWith({search:undefined,status:undefined,page:1,perPage:25});});
+ it("requires an idempotency key for customer creation",async()=>{const response=await POST(new Request("https://app.example.test/api/v1/customers",{method:"POST",headers:{origin:"https://app.example.test","content-type":"application/json",cookie:"bms_session=session"},body:JSON.stringify({name:"Test",primaryPhone:"01712345678",addresses:[]})}));expect(response.status).toBe(400);expect(mocks.createCustomer).not.toHaveBeenCalled();});
+ it("allows phone match for a customer creator",async()=>{mocks.matchCustomersByPhone.mockResolvedValue({matches:[]});const response=await matchPhone(new Request("https://app.example.test/api/v1/customers/match-phone",{method:"POST",headers:{origin:"https://app.example.test","content-type":"application/json",cookie:"bms_session=session"},body:JSON.stringify({phone:"01712345678"})}));expect(response.status).toBe(200);expect(mocks.matchCustomersByPhone).toHaveBeenCalledWith("01712345678");});
+});
