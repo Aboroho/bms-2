@@ -1,0 +1,6 @@
+import {describe,expect,it}from"vitest";import{assertTransition,canTransition,derivePostDispatchStatus}from"@/backend/modules/orders/domain/status";
+describe("order workflow domain rules",()=>{
+ it("enforces the documented pre-dispatch transitions",()=>{expect(canTransition("pending","confirmed")).toBe(true);expect(canTransition("pre_order","confirmed")).toBe(false);expect(()=>assertTransition("dispatched","cancelled")).toThrow()});
+ it("derives delivered, mixed and dispatched states",()=>{expect(derivePostDispatchStatus([{status:"delivered"},{status:"delivered"}])).toBe("delivered");expect(derivePostDispatchStatus([{status:"delivered"},{status:"dispatched"}])).toBe("partially_delivered");expect(derivePostDispatchStatus([{status:"dispatched"},{status:"dispatched"}])).toBe("dispatched")});
+ it("keeps return and exchange precedence",()=>{expect(derivePostDispatchStatus([{status:"returned",inspection:"damaged"},{status:"returned",inspection:"damaged"}])).toBe("damaged");expect(derivePostDispatchStatus([{status:"returned",inspection:"restocked"},{status:"returned",inspection:"damaged"}])).toBe("returned");expect(derivePostDispatchStatus([{status:"exchange_processing"},{status:"exchanged"}])).toBe("partially_exchanged");expect(derivePostDispatchStatus([{status:"exchange_processing"},{status:"delivered"}])).toBe("exchange_processing")});
+});

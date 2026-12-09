@@ -1,0 +1,444 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum OrderStatus {
+  PENDING
+  ON_HOLD
+  PRE_ORDER
+  CONFIRMED
+  READY_TO_DISPATCH
+  DISPATCHED
+  DELIVERED
+  PARTIALLY_DELIVERED
+  RETURN_PROCESSING
+  RETURNED
+  DAMAGED
+  EXCHANGE_PROCESSING
+  PARTIALLY_EXCHANGED
+  EXCHANGED
+  CANCELLED
+}
+enum OrderChannel {
+  FACEBOOK
+  IN_STORE
+  OTHER
+}
+enum PurchaseStatus {
+  PENDING
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+enum MovementType {
+  PURCHASE_RECEIPT
+  ORDER_DISPATCH
+  IN_STORE_SALE
+  RETURN_RECEIPT
+  EXCHANGE_RECEIPT
+  INSPECTION_RESTOCK
+  INSPECTION_DAMAGED
+  ADJUSTMENT
+  DAMAGED_WRITE_OFF
+  TRANSFER_OUT
+  TRANSFER_IN
+  RESERVATION
+  RESERVATION_RELEASE
+  OVERRIDE_REVERSAL
+}
+enum StockBucket {
+  ON_HAND
+  RESERVED
+  PENDING_INSPECTION
+  DAMAGED
+}
+model Store {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @db.VarChar(120)
+  code String @unique @db.VarChar(30)
+  address String? @db.VarChar(500)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  users UserStore[]
+  balances InventoryBalance[]
+  orders Order[]
+  purchases Purchase[]
+  movements InventoryMovement[]
+  adjustments InventoryAdjustment[]
+  receivingBatches ReceivingBatch[]
+  @@map("stores")
+}
+model Role {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @unique @db.VarChar(80)
+  permissions Json
+  users User[]
+  @@map("roles")
+}
+model User {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @db.VarChar(160)
+  username String @unique @db.VarChar(100)
+  email String? @unique @db.VarChar(190)
+  passwordHash String @map("password_hash") @db.VarChar(255)
+  active Boolean @default(true)
+  roleId String @map("role_id") @db.VarChar(30)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  primaryStoreId String? @map("primary_store_id") @db.VarChar(30)
+  stores UserStore[]
+  sessions UserSession[]
+  activityLogs ActivityLog[]
+  orderStatusHistory OrderStatusHistory[]
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@index([roleId])
+  @@map("users")
+}
+model UserStore {
+  userId String @map("user_id") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  isPrimary Boolean @default(false) @map("is_primary")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  @@id([userId, storeId])
+  @@map("user_stores")
+}
+model UserSession {
+  id String @id @default(cuid()) @db.VarChar(30)
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+  userId String @map("user_id") @db.VarChar(30)
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+  @@map("user_sessions")
+}
+model Category {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @db.VarChar(120)
+  parentId String? @map("parent_id") @db.VarChar(30)
+  active Boolean @default(true)
+  products Product[]
+  @@unique([name,parentId])
+  @@map("categories")
+}
+model Brand {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @unique @db.VarChar(120)
+  active Boolean @default(true)
+  products Product[]
+  @@map("brands")
+}
+model Product {
+  id String @id @default(cuid()) @db.VarChar(30)
+  sku String @unique @db.VarChar(80)
+  name String @db.VarChar(180)
+  description String? @db.Text
+  categoryId String? @map("category_id") @db.VarChar(30)
+  brandId String? @map("brand_id") @db.VarChar(30)
+  purchaseCost Decimal @default(0) @map("purchase_cost") @db.Decimal(14,2)
+  sellingPrice Decimal @default(0) @map("selling_price") @db.Decimal(14,2)
+  discountPrice Decimal? @map("discount_price") @db.Decimal(14,2)
+  imageUrl String? @map("image_url") @db.VarChar(1000)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand Brand? @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  variants ProductVariant[]
+  @@index([name])
+  @@map("products")
+}
+model ProductVariant {
+  id String @id @default(cuid()) @db.VarChar(30)
+  productId String @map("product_id") @db.VarChar(30)
+  sku String @unique @db.VarChar(80)
+  label String @db.VarChar(180)
+  attributes Json?
+  purchaseCost Decimal? @map("purchase_cost") @db.Decimal(14,2)
+  sellingPrice Decimal? @map("selling_price") @db.Decimal(14,2)
+  discountPrice Decimal? @map("discount_price") @db.Decimal(14,2)
+  averageCost Decimal @default(0) @map("average_cost") @db.Decimal(14,2)
+  lowStockThreshold Int? @map("low_stock_threshold")
+  active Boolean @default(true)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  balances InventoryBalance[]
+  movements InventoryMovement[]
+  orderLines OrderLine[]
+  purchaseLines PurchaseLine[]
+  adjustmentLines InventoryAdjustmentLine[]
+  receivingBatchLines ReceivingBatchLine[]
+  @@index([productId])
+  @@map("product_variants")
+}
+model InventoryBalance {
+  id String @id @default(cuid()) @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  onHand Int @default(0) @map("on_hand")
+  reserved Int @default(0)
+  pendingInspection Int @default(0) @map("pending_inspection")
+  damaged Int @default(0)
+  version Int @default(1)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  @@unique([variantId, storeId])
+  @@index([storeId])
+  @@map("inventory_balances")
+}
+model InventoryMovement {
+  id String @id @default(cuid()) @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  bucket StockBucket
+  quantity Int
+  type MovementType
+  referenceType String? @map("reference_type") @db.VarChar(40)
+  referenceId String? @map("reference_id") @db.VarChar(50)
+  reason String? @db.VarChar(500)
+  actorId String? @map("actor_id") @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  @@index([variantId,storeId,createdAt])
+  @@index([referenceType,referenceId])
+  @@map("inventory_movements")
+}
+model InventoryAdjustment {
+  id String @id @default(cuid()) @db.VarChar(30)
+  adjustmentNumber String @unique @map("adjustment_number") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  reason String @db.VarChar(500)
+  actorId String? @map("actor_id") @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  lines InventoryAdjustmentLine[]
+  @@map("inventory_adjustments")
+}
+model InventoryAdjustmentLine {
+  id String @id @default(cuid()) @db.VarChar(30)
+  adjustmentId String @map("adjustment_id") @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  quantity Int
+  bucket StockBucket @default(ON_HAND)
+  adjustment InventoryAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  @@map("inventory_adjustment_lines")
+}
+model Customer {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @db.VarChar(160)
+  phone String? @db.VarChar(30)
+  alternatePhone String? @map("alternate_phone") @db.VarChar(30)
+  email String? @db.VarChar(190)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  addresses CustomerAddress[]
+  orders Order[]
+  @@index([phone])
+  @@index([name])
+  @@map("customers")
+}
+model CustomerAddress {
+  id String @id @default(cuid()) @db.VarChar(30)
+  customerId String @map("customer_id") @db.VarChar(30)
+  label String? @db.VarChar(80)
+  address String @db.VarChar(1000)
+  city String? @db.VarChar(120)
+  isDefault Boolean @default(false) @map("is_default")
+  customer Customer @relation(fields:[customerId],references:[id],onDelete:Restrict)
+  @@map("customer_addresses")
+}
+model Order {
+  id String @id @default(cuid()) @db.VarChar(30)
+  orderNumber String @unique @map("order_number") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  customerId String? @map("customer_id") @db.VarChar(30)
+  channel OrderChannel
+  orderDate DateTime @default(now()) @map("order_date") @db.DateTime(3)
+  internalStatus OrderStatus @default(PENDING) @map("internal_status")
+  courierStatus String? @map("courier_status") @db.VarChar(100)
+  settlementStatus String @default("UNSETTLED") @map("settlement_status") @db.VarChar(30)
+  customerName String @map("customer_name") @db.VarChar(160)
+  customerPhone String? @map("customer_phone") @db.VarChar(30)
+  deliveryAddress String? @map("delivery_address") @db.VarChar(1000)
+  grossProductAmount Decimal @map("gross_product_amount") @db.Decimal(14,2)
+  lineDiscount Decimal @default(0) @map("line_discount") @db.Decimal(14,2)
+  orderDiscount Decimal @default(0) @map("order_discount") @db.Decimal(14,2)
+  deliveryCharge Decimal @default(0) @map("delivery_charge") @db.Decimal(14,2)
+  total Decimal @db.Decimal(14,2)
+  amountPaid Decimal @default(0) @map("amount_paid") @db.Decimal(14,2)
+  notes String? @db.Text
+  warnings Json? @db.Json
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  store Store @relation(fields:[storeId],references:[id],onDelete:Restrict)
+  customer Customer? @relation(fields:[customerId],references:[id],onDelete:Restrict)
+  lines OrderLine[]
+  reservations OrderStockReservation[]
+  statusHistory OrderStatusHistory[]
+  @@index([internalStatus,createdAt])
+  @@index([storeId,createdAt])
+  @@map("orders")
+}
+model OrderStatusHistory {
+  id String @id @default(cuid()) @db.VarChar(30)
+  orderId String @map("order_id") @db.VarChar(30)
+  fromStatus OrderStatus? @map("from_status")
+  toStatus OrderStatus @map("to_status")
+  actorId String? @map("actor_id") @db.VarChar(30)
+  source String @default("USER") @db.VarChar(30)
+  reason String? @db.VarChar(500)
+  details Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+  actor User? @relation(fields:[actorId],references:[id],onDelete:SetNull)
+  @@index([orderId,createdAt])
+  @@map("order_status_history")
+}
+model OrderLine {
+  id String @id @default(cuid()) @db.VarChar(30)
+  orderId String @map("order_id") @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  skuSnapshot String @map("sku_snapshot") @db.VarChar(80)
+  productNameSnapshot String @map("product_name_snapshot") @db.VarChar(180)
+  quantity Int
+  unitPrice Decimal @map("unit_price") @db.Decimal(14,2)
+  listPrice Decimal @map("list_price") @db.Decimal(14,2)
+  discount Decimal @default(0) @db.Decimal(14,2)
+  orderDiscountAllocation Decimal @default(0) @map("order_discount_allocation") @db.Decimal(14,2)
+  lineTotal Decimal @map("line_total") @db.Decimal(14,2)
+  costSnapshot Decimal? @map("cost_snapshot") @db.Decimal(14,2)
+  lineStatus String @default("PENDING") @map("line_status") @db.VarChar(40)
+  deliveredAt DateTime? @map("delivered_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:Restrict)
+  reservations OrderStockReservation[]
+  @@index([orderId])
+  @@map("order_lines")
+}
+model OrderStockReservation {
+  id String @id @default(cuid()) @db.VarChar(30)
+  orderId String @map("order_id") @db.VarChar(30)
+  orderLineId String @map("order_line_id") @db.VarChar(30)
+  quantity Int
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  releasedAt DateTime? @map("released_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Restrict)
+  orderLine OrderLine @relation(fields:[orderLineId],references:[id],onDelete:Restrict)
+  @@index([orderId,active])
+  @@map("order_stock_reservations")
+}
+model Supplier {
+  id String @id @default(cuid()) @db.VarChar(30)
+  name String @db.VarChar(180)
+  phone String? @db.VarChar(30)
+  email String? @db.VarChar(190)
+  address String? @db.VarChar(1000)
+  active Boolean @default(true)
+  purchases Purchase[]
+  @@map("suppliers")
+}
+model Purchase {
+  id String @id @default(cuid()) @db.VarChar(30)
+  purchaseNumber String @unique @map("purchase_number") @db.VarChar(30)
+  supplierId String @map("supplier_id") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  status PurchaseStatus @default(PENDING)
+  purchaseDate DateTime @map("purchase_date") @db.Date
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  supplier Supplier @relation(fields:[supplierId],references:[id],onDelete:Restrict)
+  store Store @relation(fields:[storeId],references:[id],onDelete:Restrict)
+  lines PurchaseLine[]
+  batches ReceivingBatch[]
+  @@map("purchases")
+}
+model PurchaseLine {
+  id String @id @default(cuid()) @db.VarChar(30)
+  purchaseId String @map("purchase_id") @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  orderedQuantity Int @map("ordered_quantity")
+  receivedQuantity Int @default(0) @map("received_quantity")
+  unitCost Decimal @map("unit_cost") @db.Decimal(14,2)
+  purchase Purchase @relation(fields:[purchaseId],references:[id],onDelete:Restrict)
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:Restrict)
+  receivingLines ReceivingBatchLine[]
+  @@unique([purchaseId,variantId])
+  @@map("purchase_lines")
+}
+model ReceivingBatch {
+  id String @id @default(cuid()) @db.VarChar(30)
+  receiptNumber String @unique @map("receipt_number") @db.VarChar(30)
+  purchaseId String @map("purchase_id") @db.VarChar(30)
+  storeId String @map("store_id") @db.VarChar(30)
+  receivedAt DateTime @map("received_at") @db.DateTime(3)
+  actorId String? @map("actor_id") @db.VarChar(30)
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  lines ReceivingBatchLine[]
+  @@map("receiving_batches")
+}
+model ReceivingBatchLine {
+  id String @id @default(cuid()) @db.VarChar(30)
+  batchId String @map("batch_id") @db.VarChar(30)
+  purchaseLineId String @map("purchase_line_id") @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  quantity Int
+  actualUnitCost Decimal @map("actual_unit_cost") @db.Decimal(14,2)
+  purchaseLine PurchaseLine @relation(fields: [purchaseLineId], references: [id], onDelete: Restrict)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  batch ReceivingBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  @@map("receiving_batch_lines")
+}
+model ActivityLog {
+  id String @id @default(cuid()) @db.VarChar(30)
+  actorId String? @map("actor_id") @db.VarChar(30)
+  action String @db.VarChar(100)
+  module String @db.VarChar(50)
+  resourceId String? @map("resource_id") @db.VarChar(50)
+  reason String? @db.VarChar(500)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  before Json?
+  after Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@index([module,createdAt])
+  @@map("activity_logs")
+}
+model AuthAttempt {
+  key String @id @db.VarChar(64)
+  attempts Int @default(0)
+  windowStartedAt DateTime @map("window_started_at") @db.DateTime(3)
+  blockedUntil DateTime? @map("blocked_until") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  @@map("auth_attempts")
+}
+model IdempotencyRecord {
+  id String @id @default(cuid()) @db.VarChar(30)
+  userId String @map("user_id") @db.VarChar(30)
+  key String @db.VarChar(120)
+  requestHash String @map("request_hash") @db.VarChar(64)
+  response Json
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@unique([userId,key])
+  @@map("idempotency_records")
+}
+model DocumentSequence {
+  name String @id @db.VarChar(40)
+  value BigInt @default(0)
+  @@map("document_sequences")
+}
+model BusinessSetting {
+  id Int @id @default(1)
+  businessName String @default("Shoes & Bags") @map("business_name") @db.VarChar(160)
+  currency String @default("BDT") @db.Char(3)
+  lowStockThreshold Int @default(5) @map("low_stock_threshold")
+  timezone String @default("Asia/Dhaka") @db.VarChar(50)
+  @@map("business_settings")
+}

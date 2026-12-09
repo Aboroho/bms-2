@@ -1,0 +1,3 @@
+import { z } from "zod";
+export const purchaseCreateSchema = z.object({ supplierId:z.string().min(1),storeId:z.string().min(1),purchaseDate:z.iso.date(),lines:z.array(z.object({variantId:z.string().min(1),quantity:z.number().int().positive().max(100000),unitCost:z.string().regex(/^\d+(\.\d{1,2})?$/).optional()})).min(1).max(500) });
+export const receivePurchaseSchema = z.object({storeId:z.string().min(1).optional(),receivedAt:z.iso.datetime().optional(),reason:z.string().trim().max(500).optional(),lines:z.array(z.object({purchaseLineId:z.string().min(1),quantity:z.number().int().positive().max(100000),actualUnitCost:z.string().regex(/^\d+(\.\d{1,2})?$/)})).min(1).max(500)});

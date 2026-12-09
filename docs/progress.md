@@ -1,1 +1,42 @@
+# Project progress
 
+**Current phase:** Phase 4 — frontend/API integration (partially implemented). The modular monolith is functional for several core workflows, but the specification is not yet complete and must not be treated as production-ready.
+
+## Delivered so far
+
+- Next.js App Router application, shared shell/navigation, API client, login/session authentication, role/permission checks, store-scoped APIs and browser-persistent active-store selection.
+- Prisma 7 MySQL schema and initial SQL migration; 29 models and 5 enums currently represented. Seed requires `BOOTSTRAP_ADMIN_PASSWORD` (12+ characters) and does not generate transaction fixtures.
+- Catalog/product and variant listing/creation, customers, supplier listing/creation, inventory balances/adjustments, purchases and receiving with idempotency.
+- Order creation with integer-paisa BDT calculations, line/order fixed or percentage discounts, price permission checks, Bangladesh phone normalization, draft recovery, pre-order release, hold/release, cancellation, confirmation, dispatch and dispatched-line delivery resolution. Order status history and activity entries are persisted. In-store sale applies stock movement transactionally.
+- Initial reports, business-name/low-stock settings and activity-history screens. Reports disclose their limited provisional contribution calculation instead of labelling it net profit.
+- Added migration-column alignment checking to `npm run db:validate`; manual client generation uses the Prisma schema WASM and TypeScript generator so builds do not require downloading the Prisma schema-engine binary.
+- Updated Next.js to 16.5.1; production dependency audit (`npm audit --omit=dev`) reports 0 vulnerabilities.
+
+## Architecture and boundaries
+
+The repo uses `src/app` for Next.js routes/pages, `src/frontend` for the API client and shared shell/context, `src/backend/modules` for application/domain logic, and `src/shared/contracts` for Zod transport schemas. Database access is server-side only. Architecture is not fully compliant yet: several route handlers still make Prisma calls directly, feature modules are incomplete, and dedicated repositories/feature API services are not consistently separated.
+
+## Validation run on 2026-12-09
+
+- `npm run db:generate` — passed using local Prisma WASM/type generator.
+- `npm run db:validate` — passed: 29 models, 5 enums; all scalar model columns exist in the initial migration.
+- `npm run typecheck` — passed.
+- `npm run lint` — passed without warnings after the latest edits.
+- `npm run typecheck` — passed.
+- `npm test` — passed, 12 domain tests.
+- `npm run db:validate` — passed, schema and migration scalar columns checked.
+- `npm run build` — passed with Next.js 16.5.1/Turbopack and route output.
+- `npm audit --omit=dev` — passed, zero production vulnerabilities.
+- Next 16 development preview on port 3001 started; `/login` returned HTTP 200 and unauthenticated `/api/v1/auth/me` returned HTTP 401.
+- Vitest emitted a non-failing config-loader warning. Node available in this sandbox is 22.22.3, below the specified Node 24 engine. No MySQL server/client is available here; migration application, DB-backed integration tests, concurrency tests, and Hostinger capability checks have not been run. No end-to-end Playwright journeys have been run.
+
+## Required remaining work / blockers
+
+1. Run final checks and a Next 16 preview smoke test; test with the required Node 24 runtime.
+2. Obtain a disposable MySQL 8/MariaDB database and verify the initial migration and seed, schema constraints/indexes/foreign keys, transaction behavior and migrations against the actual supported database. The current migration has only been mechanically checked for scalar-column presence; this is not proof of application or full schema equivalence.
+3. Implement the specification's missing business modules and routes: store transfers and movement history; catalog edit/archive, categories/brands/attributes/media; customer detail/edit/address/duplicate matching; order editing/bulk actions/admin override and courier state; courier submission/webhooks/events/provider configuration; returns/inspection, exchanges, refunds, courier-payment/COD reconciliation; user/role administration, notifications, full operational settings and exports.
+4. Improve API contract consistency, thin route handlers, audit completeness, idempotency/optimistic concurrency and cost/store authorization across every endpoint.
+5. Add database-backed integration and Playwright tests for authentication, product/stock, order dispatch, returns, exchanges, refunds and payment reconciliation; perform an architecture-boundary check.
+6. Push the completed work to the current branch after the phase checks. There has been no commit or push yet.
+
+**Next action:** continue implementing the outstanding required modules and database-backed/end-to-end tests. Verify the schema and migration against the supported MySQL/MariaDB version and run the release checks on Node 24 before calling the system production-ready.
