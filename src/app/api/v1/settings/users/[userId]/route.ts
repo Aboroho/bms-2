@@ -22,6 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
       if (target.id === actor.id && input.status === 'INACTIVE') throw new AppError(409, 'CANNOT_DISABLE_SELF', 'You cannot deactivate your own account.');
       const [role, stores] = await Promise.all([tx.role.findUnique({ where: { publicId: input.roleId }, include: { permissions: { include: { permission: { select: { key: true } } } } } }), tx.store.findMany({ where: { publicId: { in: storeIds }, status: 'ACTIVE' } })]);
       if (!role) throw new AppError(422, 'ROLE_NOT_FOUND', 'Choose an existing role.');
+      if (target.id === actor.id && target.roleId !== role.id) throw new AppError(409, 'CANNOT_CHANGE_OWN_ROLE', 'You cannot change your own role. Ask another administrator.');
       if (!actor.isAdministrator && role.permissions.some((item) => !actor.permissions.includes(item.permission.key))) throw new AppError(403, 'PERMISSION_ESCALATION', 'You cannot assign a role with permissions your own account does not have.');
       if (stores.length !== storeIds.length) throw new AppError(422, 'STORE_NOT_AVAILABLE', 'One or more selected stores are inactive or unavailable.');
       const becomingNonAdmin = target.role.name === 'Administrator' && (role.name !== 'Administrator' || input.status !== 'ACTIVE');

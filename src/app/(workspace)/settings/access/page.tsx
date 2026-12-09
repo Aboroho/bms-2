@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { KeyRound, RefreshCw, Save, Shield, Store as StoreIcon, UserRoundCog } from 'lucide-react';
 import { apiFetch } from '@/frontend/lib/api-client';
 
@@ -13,7 +14,8 @@ type Tab = 'users' | 'roles' | 'stores';
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 };
 
 export default function AccessSettingsPage() {
-  const [permissions, setPermissions] = useState<string[]>([]); const [tab, setTab] = useState<Tab>('users');
+  const pathname = usePathname();
+  const [permissions, setPermissions] = useState<string[]>([]); const [tab, setTab] = useState<Tab>(() => pathname.endsWith('/roles') ? 'roles' : pathname.endsWith('/stores') ? 'stores' : 'users');
   const [users, setUsers] = useState<User[]>([]); const [userRoles, setUserRoles] = useState<UserPayload['roles']>([]); const [userStores, setUserStores] = useState<UserPayload['stores']>([]);
   const [roles, setRoles] = useState<Role[]>([]); const [permissionCatalog, setPermissionCatalog] = useState<RolePayload['permissions']>([]); const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
@@ -26,11 +28,11 @@ export default function AccessSettingsPage() {
     try {
       const current = await apiFetch<{ permissions: string[] }>('auth/me'); setPermissions(current.permissions);
       const jobs: Promise<unknown>[] = [];
-      if (current.permissions.includes('users.manage')) jobs.push(apiFetch<UserPayload>('settings/users').then((data) => { setUsers(data.users); setUserRoles(data.roles); setUserStores(data.stores); }));
-      if (current.permissions.includes('roles.manage')) jobs.push(apiFetch<RolePayload>('settings/roles').then((data) => { setRoles(data.roles); setPermissionCatalog(data.permissions); }));
-      if (current.permissions.includes('settings.manage')) jobs.push(apiFetch<Store[]>('settings/stores').then(setStores));
+      if (current.permissions.includes('users.manage')) jobs.push(apiFetch<UserPayload>('admin/users').then((data) => { setUsers(data.users); setUserRoles(data.roles); setUserStores(data.stores); }));
+      if (current.permissions.includes('roles.manage')) jobs.push(apiFetch<RolePayload>('admin/roles').then((data) => { setRoles(data.roles); setPermissionCatalog(data.permissions); }));
+      if (current.permissions.includes('settings.manage')) jobs.push(apiFetch<Store[]>('stores').then(setStores));
       await Promise.all(jobs);
-      if (current.permissions.includes('users.manage')) setTab('users'); else if (current.permissions.includes('roles.manage')) setTab('roles'); else setTab('stores');
+      setTab((currentTab) => currentTab === 'users' && !current.permissions.includes('users.manage') ? current.permissions.includes('roles.manage') ? 'roles' : 'stores' : currentTab === 'roles' && !current.permissions.includes('roles.manage') ? current.permissions.includes('users.manage') ? 'users' : 'stores' : currentTab === 'stores' && !current.permissions.includes('settings.manage') ? current.permissions.includes('users.manage') ? 'users' : 'roles' : currentTab);
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to load access settings.'); }
     finally { setLoading(false); }
   }, []);
@@ -47,35 +49,35 @@ export default function AccessSettingsPage() {
     event.preventDefault(); setSaving(true); setError(''); setNotice('');
     try {
       const payload = { name: userDraft.name, username: userDraft.username, email: userDraft.email || null, password: userDraft.password || null, roleId: userDraft.roleId, storeIds: userDraft.storeIds, primaryStoreId: userDraft.primaryStoreId, status: userDraft.status };
-      if (userDraft.id) await apiFetch(`settings/users/${userDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
-      else { if (!userDraft.password) throw new Error('A temporary password of at least 12 characters is required.'); await apiFetch('settings/users', { method: 'POST', body: JSON.stringify(payload) }); }
+      if (userDraft.id) await apiFetch(`admin/users/${userDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      else { if (!userDraft.password) throw new Error('A temporary password of at least 12 characters is required.'); await apiFetch('admin/users', { method: 'POST', body: JSON.stringify(payload) }); }
       setNotice(userDraft.id ? 'User updated; their active sessions were revoked.' : 'User created. They will be asked to change the temporary password.'); resetUser(); await load();
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to save user.'); }
     finally { setSaving(false); }
   }
   async function deactivateUser(user: User) {
     if (!window.confirm(`Deactivate ${user.name}? Their sessions will be revoked.`)) return; setSaving(true); setError('');
-    try { await apiFetch(`settings/users/${user.id}`, { method: 'DELETE' }); setNotice(`${user.name} was deactivated.`); if (userDraft.id === user.id) resetUser(); await load(); }
+    try { await apiFetch(`admin/users/${user.id}`, { method: 'DELETE' }); setNotice(`${user.name} was deactivated.`); if (userDraft.id === user.id) resetUser(); await load(); }
     catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to deactivate user.'); } finally { setSaving(false); }
   }
   async function saveRole(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError(''); setNotice('');
     try {
       const payload = { name: roleDraft.name, description: roleDraft.description || null, permissions: roleDraft.permissions };
-      if (roleDraft.id) await apiFetch(`settings/roles/${roleDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) }); else await apiFetch('settings/roles', { method: 'POST', body: JSON.stringify(payload) });
+      if (roleDraft.id) await apiFetch(`admin/roles/${roleDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) }); else await apiFetch('admin/roles', { method: 'POST', body: JSON.stringify(payload) });
       setNotice(roleDraft.id ? 'Role updated.' : 'Role created.'); resetRole(); await load();
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to save role.'); } finally { setSaving(false); }
   }
   async function deleteRole(role: Role) {
     if (!window.confirm(`Delete the unused role “${role.name}”?`)) return; setSaving(true); setError('');
-    try { await apiFetch(`settings/roles/${role.id}`, { method: 'DELETE' }); setNotice('Role deleted.'); if (roleDraft.id === role.id) resetRole(); await load(); }
+    try { await apiFetch(`admin/roles/${role.id}`, { method: 'DELETE' }); setNotice('Role deleted.'); if (roleDraft.id === role.id) resetRole(); await load(); }
     catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to delete role.'); } finally { setSaving(false); }
   }
   async function saveStore(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError(''); setNotice('');
     try {
       const payload = { name: storeDraft.name, code: storeDraft.code, type: storeDraft.type, address: storeDraft.address || null, phone: storeDraft.phone || null, status: storeDraft.status };
-      if (storeDraft.id) await apiFetch(`settings/stores/${storeDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) }); else await apiFetch('settings/stores', { method: 'POST', body: JSON.stringify(payload) });
+      if (storeDraft.id) await apiFetch(`stores/${storeDraft.id}`, { method: 'PATCH', body: JSON.stringify(payload) }); else await apiFetch('stores', { method: 'POST', body: JSON.stringify(payload) });
       setNotice(storeDraft.id ? 'Store updated.' : 'Store created.'); resetStore(); await load();
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to save store.'); } finally { setSaving(false); }
   }
