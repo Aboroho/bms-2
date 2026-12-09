@@ -193,3 +193,9 @@
 - **Affected area:** authenticated `/catalog` page and external primary-image URL updates.
 - **Decision:** Added a catalog directory and image editor. A URL must pass the existing same-origin validation API before the browser renders its direct image preview; the UI explicitly notes that the server does not fetch or inspect remote image content. Save uses product version and idempotency through the existing PATCH route.
 - **Reason:** Complete the requested preview interaction without introducing server-side remote fetching or expanding SSRF exposure. Remote requests are made by the user's browser only after a deliberate preview action.
+
+## 2026-12-08 — Exchange selection slice
+
+- **Affected area:** `GET /orders/{orderId}/exchange-eligible-lines` and `POST /orders/{orderId}/exchanges/selection`.
+- **Decision:** Eligible reads subtract unexpired active selections and active/completed exchange links. Selection commands revalidate Delivered status and quantity inside a versioned/idempotent transaction, split partial quantities with proportional discount/net/cost snapshot allocation, and create 30-minute selection records without changing the original line status.
+- **Reason:** Establish a race-safe selection step before implementing atomic exchange-order creation and subsequent goods receipt/completion workflows.
