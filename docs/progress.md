@@ -60,7 +60,7 @@
 
 ## Checks
 
-- On Node 24.23.0: `npm run typecheck` passed; `npm run lint` passed; `npm test` passed (124 tests across 31 files).
+- Latest validation on Node 24.23.0: `npm run typecheck`, `npm run lint`, all 147 unit tests across 37 files, and `npm run build` passed after refund, employee, inventory-report, and operational-settings additions. MariaDB-backed integration remains unverified.
 - `npm run build` passed, including the auth/administration/catalog/settings/store API routes, including catalog products and variant reads and purchase workspace. Purchase list/detail/create/receipt/cancel, customer lookup/create/edit/archive/restore/delete/address maintenance, the documented stock-hint route, the `/customers` directory page, and order create/list/detail/confirm/pre-order/hold/release-hold/cancel routes compile in the production build.
 - `npm audit` passed with 0 vulnerabilities; final `git diff --check` passed.
 - Prisma WASM schema validation passed earlier; native CLI validation/migration generation could not run because the schema engine download failed at TLS connection setup.
@@ -69,9 +69,9 @@
 ## Remaining work and blockers
 
 - Phase 2: generate/review migration when Prisma's native engine is available, test against disposable MariaDB, complete schema-to-guide review and database integration coverage; confirm Hostinger's actual database/runtime privileges and collation.
-- Phase 3: verify auth/admin/catalog/settings/store routes and seed against MariaDB when available; configure secure delivery for public self-service account recovery; complete Ready-to-Dispatch courier submission/rollback and webhook processing, post-dispatch editing, settlement integrations, operational settings, reports/exports, and remaining specified domains in API dependency order, preserving idempotency/version/activity requirements.
-- Phase 4: implement the specified frontend workflows only after the backend services and API contracts exist.
+- Phase 3: verify auth/admin/catalog/settings/store routes and seed against MariaDB when available; configure secure delivery for public self-service account recovery; implement provider-specific courier adapters, Ready-to-Dispatch submission/withdrawal and webhook processing, post-dispatch edit previews/application, courier-payment sync/import/matching/settlement, remaining sales/purchase/courier/returns/profit reports and exports, dashboard/notification workflows, and the remaining status-override and operational workflows. Inventory reports, employee administration, refund lifecycle, activity search, courier configuration storage, and inventory/order-finance settings now have initial implementations, but this does not close the remaining domains.
+- Phase 4: remaining Products, Inventory, Transfers, Suppliers, Payments, full Reports and Settings frontends, along with completion of order/courier workflows, are not yet implemented. Continue in API dependency order and keep the protected specifications unchanged.
 
 ## Next task
 
-Continue the remaining backend domains and expand Phase 4 screens in the API contract's dependency order. The authenticated shell, sign-in/password change, general settings, and user/role administration screens now consume the implemented same-origin APIs. Public self-service password recovery awaits an email delivery provider; MariaDB integration remains pending.
+Next dependency-ordered work: provider adapter and courier submission/webhook lifecycle, then courier payment reconciliation; continue remaining reports and operational UI. Do not claim the backlog complete: provider-specific credentials/adapters, external integration configuration, MariaDB migration/integration verification, and several specified frontend domains remain open. Public self-service password recovery awaits an email delivery provider.
