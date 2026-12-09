@@ -4,6 +4,7 @@ vi.mock("@/backend/modules/access-control/application/auth-service", () => ({ ge
 vi.mock("@/backend/modules/inventory/application/inventory-service", () => ({ createAdjustment: mocks.createAdjustment, getVariantStock: mocks.getVariantStock, listVariantMovements: mocks.listVariantMovements, listInventory: mocks.listInventory, inventorySummary: mocks.inventorySummary, listActiveInventoryStores: mocks.listActiveInventoryStores, listAdjustments: mocks.listAdjustments, getAdjustment: mocks.getAdjustment, InventoryCommandError: mocks.InventoryCommandError }));
 import { POST } from "@/app/api/v1/inventory/adjustments/route";
 import { GET as getStock } from "@/app/api/v1/inventory/variants/[variantId]/route";
+import { GET as getStockHint } from "@/app/api/v1/inventory/variants/[variantId]/stock/route";
 import { GET as getInventory } from "@/app/api/v1/inventory/route";
 import { GET as getSummary } from "@/app/api/v1/inventory/summary/route";
 import { GET as listAdjustmentHistory } from "@/app/api/v1/inventory/adjustments/route";
@@ -39,5 +40,10 @@ describe("inventory routes", () => {
     const variantId = "12345678901234567890123457"; mocks.getVariantStock.mockResolvedValue([{ variantId, storeId: "12345678901234567890123456", available: 3 }]);
     const response = await getStock(new Request(`https://app.example.test/api/v1/inventory/variants/${variantId}`, { headers: { cookie: "bms_session=session" } }));
     expect(response.status).toBe(200); expect(mocks.getVariantStock).toHaveBeenCalledWith(variantId, undefined);
+  });
+  it("serves the documented stock hint path scoped to a store", async () => {
+    const variantId="12345678901234567890123457",storeId="12345678901234567890123456";mocks.getVariantStock.mockResolvedValue([{variantId,storeId,available:0}]);
+    const response=await getStockHint(new Request(`https://app.example.test/api/v1/inventory/variants/${variantId}/stock?storeId=${storeId}`,{headers:{cookie:"bms_session=session"}}));
+    expect(response.status).toBe(200);expect(mocks.getVariantStock).toHaveBeenCalledWith(variantId,storeId);
   });
 });

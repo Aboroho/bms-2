@@ -127,3 +127,11 @@
 - **Decision:** Keep the protected schema draft unchanged and use `defaultStoreId`, `orderedQuantity`, and required `unitCost` in the current create API; do not silently accept an invoice number that cannot be persisted. Add versioned/idempotent cancellation only while no stock has been received. Schema/API harmonization and purchase editing remain pending.
 - **Reason:** Avoid persisting phantom fields or changing protected database contracts without approval.
 - **Owner approval:** No business rules changed. The API/schema discrepancy requires review before final completion.
+
+## 2026-12-08 — Variant stock-hint endpoint
+
+- **Affected area:** `GET /inventory/variants/{variantId}/stock`.
+- **Missing or changed:** The API contract names a `/stock` route, while the earlier implementation exposed the same underlying balances at the variant path directly.
+- **Decision:** Add the documented `/stock` alias, enforce the existing inventory store-read scope, and return a zero-valued store result when no balance row exists yet.
+- **Reason:** Make the contract path available to catalog/product screens without duplicating inventory data or permitting writes.
+- **Owner approval:** No business rules changed. Consolidated stock hints on product list/detail are still caller-specific and remain a frontend integration task.
