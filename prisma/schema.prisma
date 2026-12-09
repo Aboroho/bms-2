@@ -320,6 +320,7 @@ model Product {
   discountPrice    Decimal? @db.Decimal(14, 2) @map("discount_price")
   imageUrl         String? @db.VarChar(2048) @map("image_url")
   status           RecordStatus @default(ACTIVE)
+  version          Int @default(1) @db.UnsignedInt
   variants         ProductVariant[]
   createdAt        DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt        DateTime @updatedAt @db.DateTime(3) @map("updated_at")
@@ -341,6 +342,7 @@ model ProductVariant {
   lowStockThreshold Int? @db.UnsignedInt @map("low_stock_threshold")
   imageUrl       String? @db.VarChar(2048) @map("image_url")
   status         RecordStatus @default(ACTIVE)
+  version        Int @default(1) @db.UnsignedInt
   balances       InventoryBalance[]
   movements      InventoryMovement[]
   receivingLines ReceivingBatchLine[]

@@ -846,3 +846,6 @@ CREATE TABLE `refunds` (
   CONSTRAINT `refunds_created_by_fkey` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `refunds_updated_by_fkey` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `products` ADD COLUMN `version` INT UNSIGNED NOT NULL DEFAULT 1;
+ALTER TABLE `product_variants` ADD COLUMN `version` INT UNSIGNED NOT NULL DEFAULT 1;

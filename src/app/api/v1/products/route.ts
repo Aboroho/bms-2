@@ -5,7 +5,7 @@ import { db } from '@/backend/infrastructure/database/client';
 import { requireUser } from '@/backend/modules/access/application/session';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
-const querySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED']).optional() });
+const querySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED', 'ALL']).default('ACTIVE') });
 const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).transform((n) => n);
 const createSchema = z.object({ sku: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(), categoryId: z.string().optional(), brandId: z.string().optional(), purchaseCost: money.default('0.00'), sellingPrice: money, discountPrice: money.nullable().optional(), imageUrl: z.string().url().max(2048).nullable().optional(), variants: z.array(z.object({ sku: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(180), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional() })).min(1).max(100) }).strict();
 
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const params = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!params.success) throw new AppError(400, 'INVALID_QUERY', 'One or more list filters are invalid.');
     const { page, perPage, search, status = 'ACTIVE' } = params.data;
-    const where = { status, ...(search ? { OR: [{ title: { contains: search } }, { sku: { contains: search } }, { variants: { some: { sku: { contains: search } } } }] } : {}) };
+    const where = { ...(status !== 'ALL' ? { status } : {}), ...(search ? { OR: [{ title: { contains: search } }, { sku: { contains: search } }, { variants: { some: { sku: { contains: search } } } }] } : {}) };
     const [rows, totalItems] = await db.$transaction([
       db.product.findMany({ where, include: { category: true, brand: true, variants: { include: { balances: true } } }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * perPage, take: perPage }),
       db.product.count({ where }),
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const data = rows.map((product) => ({
       id: product.publicId, sku: product.sku, title: product.title, slug: product.slug, description: product.description,
       category: product.category && { id: product.category.publicId, name: product.category.name }, brand: product.brand && { id: product.brand.publicId, name: product.brand.name },
-      sellingPrice: product.sellingPrice.toFixed(2), discountPrice: product.discountPrice?.toFixed(2) ?? null, imageUrl: product.imageUrl, status: product.status.toLowerCase(),
+      sellingPrice: product.sellingPrice.toFixed(2), discountPrice: product.discountPrice?.toFixed(2) ?? null, imageUrl: product.imageUrl, status: product.status.toLowerCase(), version: product.version,
       ...(user.permissions.includes('costs.view') ? { purchaseCost: product.purchaseCost.toFixed(2) } : {}),
       variants: product.variants.map((variant) => ({ id: variant.publicId, sku: variant.sku, title: variant.title, sellingPrice: (variant.sellingPrice ?? product.sellingPrice).toFixed(2), discountPrice: (variant.discountPrice ?? product.discountPrice)?.toFixed(2) ?? null, stock: variant.balances.reduce((sum, balance) => sum + balance.onHand, 0), reserved: variant.balances.reduce((sum, balance) => sum + balance.reserved, 0), ...(user.permissions.includes('costs.view') ? { purchaseCost: (variant.purchaseCost ?? product.purchaseCost).toFixed(2), averageCost: variant.averageCost.toFixed(2) } : {}) })),
     }));
@@ -41,6 +41,9 @@ export async function POST(request: Request) {
     const parsed = createSchema.safeParse(await request.json());
     if (!parsed.success) throw new AppError(422, 'VALIDATION_ERROR', 'Check the product details and try again.', parsed.error.flatten().fieldErrors as Record<string, string[]>);
     const input = parsed.data;
+    if (!user.permissions.includes('costs.view') && (new Decimal(input.purchaseCost).gt(0) || input.variants.some((variant) => variant.purchaseCost && new Decimal(variant.purchaseCost).gt(0)))) throw new AppError(403, 'COST_WRITE_FORBIDDEN', 'Cost fields require costs.view permission.');
+    const catalogSkus = [input.sku, ...input.variants.map((variant) => variant.sku)];
+    if (new Set(catalogSkus.map((sku) => sku.toLowerCase())).size !== catalogSkus.length) throw new AppError(422, 'DUPLICATE_CATALOG_SKU', 'Product and variant SKUs must be unique.');
     if (input.discountPrice && new Decimal(input.discountPrice).gt(input.sellingPrice)) throw new AppError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the product amount.', { discountPrice: ['Discount cannot exceed the product amount.'] });
     if (new Set(input.variants.map((variant) => variant.sku)).size !== input.variants.length) throw new AppError(422, 'DUPLICATE_VARIANT', 'Variant SKUs must be unique.');
     for (const variant of input.variants) {
@@ -48,6 +51,7 @@ export async function POST(request: Request) {
       if (variant.discountPrice && new Decimal(variant.discountPrice).gt(effectivePrice)) throw new AppError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the product amount.');
     }
     const product = await db.$transaction(async (tx) => {
+      if (await tx.product.findFirst({ where: { sku: { in: catalogSkus } } }) || await tx.productVariant.findFirst({ where: { sku: { in: catalogSkus } } })) throw new AppError(409, 'DUPLICATE_CATALOG_SKU', 'Product or variant SKU is already in use.');
       const record = await tx.product.create({ data: {
         sku: input.sku, title: input.title, slug: slugify(input.title), description: input.description,
         category: input.categoryId ? { connect: { publicId: input.categoryId } } : undefined,
