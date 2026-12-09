@@ -1,0 +1,11 @@
+import { z } from "zod";
+import { previewVariantChanges, ProductCommandError } from "@/backend/modules/catalog/application/product-service";
+import { productApiError } from "@/backend/modules/catalog/transport/product-api-errors";
+import { assertSameOrigin } from "@/backend/modules/access-control/transport/session-cookie";
+import { withPermissionApi } from "@/backend/shared/transport/authenticated-api";
+import { ApiHttpError, apiSuccessResponse } from "@/backend/shared/transport/api-handler";
+import { readUtf8Body } from "@/backend/shared/transport/request-body";
+export const runtime="nodejs";
+const publicId=z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/i);
+const schema=z.object({version:z.number().int().min(1),attributes:z.array(z.object({attributeId:publicId,valueIds:z.array(publicId).min(1).max(500)}).strict()).max(12)}).strict();
+export const POST=withPermissionApi("products.edit",async(request,context)=>{assertSameOrigin(request);const productId=new URL(request.url).pathname.split("/").at(-3)??"";if(!publicId.safeParse(productId).success)throw new ApiHttpError(404,"NOT_FOUND","The product was not found.");if(!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))throw new ApiHttpError(400,"UNSUPPORTED_MEDIA_TYPE","Send the request as JSON.");let body:unknown;try{body=JSON.parse(await readUtf8Body(request,64_000));}catch(error){if(error instanceof ApiHttpError)throw error;throw new ApiHttpError(400,"MALFORMED_JSON","The request body must contain valid JSON.");}const parsed=schema.safeParse(body);if(!parsed.success)throw new ApiHttpError(422,"VALIDATION_ERROR","Provide the current product version and valid attribute values.",Object.fromEntries(parsed.error.issues.map(issue=>[issue.path.join(".")||"body",issue.message])));try{return apiSuccessResponse(await previewVariantChanges(productId,parsed.data),context.requestId);}catch(error){if(error instanceof ProductCommandError)throw productApiError(error);throw error;}});

@@ -1,0 +1,10 @@
+import { z } from "zod";
+import { cancelPurchase, getPurchase, PurchaseCommandError } from "@/backend/modules/purchasing/application/purchase-service";
+import { purchaseApiError } from "@/backend/modules/purchasing/transport/purchase-api-errors";
+import { assertSameOrigin } from "@/backend/modules/access-control/transport/session-cookie";
+import { requireStoreAccess, withPermissionApi } from "@/backend/shared/transport/authenticated-api";
+import { ApiHttpError, apiSuccessResponse } from "@/backend/shared/transport/api-handler";
+import { readUtf8Body } from "@/backend/shared/transport/request-body";
+export const runtime="nodejs";
+const schema=z.object({version:z.number().int().min(1),reason:z.string().trim().max(500).nullable().optional()}).strict();
+export const POST=withPermissionApi("purchases.cancel",async(req,ctx)=>{assertSameOrigin(req);const id=new URL(req.url).pathname.split("/").at(-2)??"";if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json"))throw new ApiHttpError(400,"UNSUPPORTED_MEDIA_TYPE","Send the request as JSON.");const key=req.headers.get("Idempotency-Key");if(!key||!/^[A-Za-z0-9._:-]{8,100}$/.test(key))throw new ApiHttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Send a valid Idempotency-Key header.");let body:unknown;try{body=JSON.parse(await readUtf8Body(req,16_384));}catch(e){if(e instanceof ApiHttpError)throw e;throw new ApiHttpError(400,"MALFORMED_JSON","The request body must contain valid JSON.");}const parsed=schema.safeParse(body);if(!parsed.success)throw new ApiHttpError(422,"VALIDATION_ERROR","Provide the current purchase version.");try{const purchase=await getPurchase(id);requireStoreAccess(ctx.user,purchase.defaultStore.id);const result=await cancelPurchase(id,parsed.data,ctx.user.id,key);return apiSuccessResponse(result.result,ctx.requestId,{replayed:result.replayed});}catch(e){if(e instanceof PurchaseCommandError)throw purchaseApiError(e);throw e;}});

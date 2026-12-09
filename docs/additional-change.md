@@ -111,3 +111,19 @@
 - **Decision:** Add an optimistic-versioned and idempotent receipt transaction that validates date/quantities/store, records batch lines and over-received amounts, updates On-hand/movement rows, Average Cost (using total non-damaged global stock), variant Purchase Cost, purchase status, activity, and replay record atomically. Over-receiving requires `purchases.receive_over` and a reason; record that reason in activity because the receipt schema has no reason field. Redact actual and average cost values from the API response unless `costs.view` is granted.
 - **Reason:** Implement the specified receiving flow against the existing schema while maintaining atomic ledger writes and cost confidentiality.
 - **Owner approval:** No business rules changed. SQL transaction isolation, concurrent receipts, sequence uniqueness, and average-cost results require MariaDB-backed tests, which are unavailable in this environment.
+
+## 2026-12-08 — Catalog variant-change preview
+
+- **Affected area:** `POST /catalog/products/{productId}/variant-changes/preview`.
+- **Missing or changed:** The specified preview flow was absent; create-product accepts explicitly supplied variant SKUs, so there was no existing server SKU generation rule to reuse.
+- **Decision:** Add a read-only preview that validates product version and active attribute/value references, calculates the proposed Cartesian combinations, keeps existing combinations, suggests SKUs for new combinations, reports conflicts/length errors, and classifies removed variants with ledger/transaction references as deactivated rather than removable. The proposal is not yet applied by product PATCH; that operation must repeat version and history checks before implementation is complete.
+- **Reason:** Make destructive and SKU consequences visible without mutating catalog state or inventing an undocumented persistence rule.
+- **Owner approval:** No business rules changed. SKU suggestion policy is provisional and the final reconciliation/apply transaction remains outstanding.
+
+## 2026-12-08 — Purchase API schema alignment note
+
+- **Affected area:** Purchase creation request fields and cancellation route.
+- **Missing or changed:** The API spec uses `receivingStoreId`, `quantityOrdered`, and optional `plannedUnitCost`, and mentions `supplierInvoiceNumber`. The current Prisma draft instead has `defaultStoreId`, `orderedQuantity`, required `unitCost`, and no supplier-invoice field.
+- **Decision:** Keep the protected schema draft unchanged and use `defaultStoreId`, `orderedQuantity`, and required `unitCost` in the current create API; do not silently accept an invoice number that cannot be persisted. Add versioned/idempotent cancellation only while no stock has been received. Schema/API harmonization and purchase editing remain pending.
+- **Reason:** Avoid persisting phantom fields or changing protected database contracts without approval.
+- **Owner approval:** No business rules changed. The API/schema discrepancy requires review before final completion.
