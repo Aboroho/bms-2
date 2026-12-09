@@ -30,6 +30,8 @@ export async function createAdjustment(input: AdjustmentInput, actorPublicId: st
     return await db.$transaction(async (tx) => {
       const replay = await tx.idempotencyRecord.findUnique({ where: { idempotencyKey: key } });
       if (replay) { if (replay.expiresAt > new Date()) { if (replay.requestHash !== hash) throw new InventoryCommandError("IDEMPOTENCY_KEY_REUSED"); return { data: replay.responseJson, status: replay.responseStatus, replayed: true }; } await tx.idempotencyRecord.delete({ where: { idempotencyKey: key } }); }
+      const configuredReason = await tx.settingOption.findFirst({ where: { settingGroup: "adjustment_reasons", code: input.reason, isActive: true }, select: { id: true } });
+      if (!configuredReason) throw new InventoryCommandError("INVALID_REASON");
       const store = await tx.store.findUnique({ where: { publicId: input.storeId }, select: { id: true, publicId: true, status: true } });
       if (!store || store.status !== "active") throw new InventoryCommandError("STORE_NOT_FOUND");
       const variant = await tx.productVariant.findUnique({ where: { publicId: input.variantId }, select: { id: true, publicId: true, status: true, product: { select: { title: true, baseSku: true } } } });

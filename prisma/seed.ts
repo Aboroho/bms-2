@@ -25,7 +25,7 @@ async function main(): Promise<void> {
       const refundOptions = [
         ["refund_methods", "cash", "Cash"], ["refund_methods", "bkash", "bKash"], ["refund_methods", "nagad", "Nagad"], ["refund_methods", "bank_transfer", "Bank transfer"], ["refund_methods", "other", "Other"],
         ["refund_reasons", "returned_item", "Returned item"], ["refund_reasons", "cancelled_order", "Cancelled order"], ["refund_reasons", "goodwill", "Goodwill"], ["refund_reasons", "other", "Other"],
-        ["adjustment_reasons", "stock_count", "Stock count correction"], ["adjustment_reasons", "opening_balance", "Opening balance"], ["adjustment_reasons", "write_off_damaged", "Write off damaged stock"], ["adjustment_reasons", "other", "Other"],
+        ["adjustment_reasons", "count_correction", "Stock count correction"], ["adjustment_reasons", "opening_balance", "Opening balance"], ["adjustment_reasons", "write_off_damaged", "Write off damaged stock"], ["adjustment_reasons", "other", "Other"],
       ] as const;
       await transaction.settingOption.createMany({ data: refundOptions.map(([settingGroup, code, label], sortOrder) => ({ settingGroup, code, label, sortOrder, isActive: true })), skipDuplicates: true });
 
