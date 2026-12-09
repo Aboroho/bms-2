@@ -2,14 +2,17 @@ import { NextRequest } from "next/server";
 import { db } from "@/backend/infrastructure-database";
 import { requireUser } from "@/backend/modules/auth/application/session";
 import { api, bodyOf } from "@/backend/shared/http";
-import { conflict } from "@/backend/shared/errors";
+import { conflict, forbidden, validationError } from "@/backend/shared/errors";
+import { money } from "@/backend/shared/money";
 import { listQuerySchema, productCreateSchema } from "@/shared/contracts/catalog";
 export async function GET(request: NextRequest) {
   return api(request, async () => {
     const user = await requireUser("products.view");
     const canViewCosts = user.permissions.includes("*") || user.permissions.includes("costs.view");
     const query = listQuerySchema.parse(Object.fromEntries(request.nextUrl.searchParams));
-    const where = { active: true, ...(query.search ? { OR: [{ name: { contains: query.search } }, { sku: { contains: query.search } }, { variants: { some: { sku: { contains: query.search } } } }] } : {}) };
+    if (query.archived && !user.permissions.includes("*") && !user.permissions.includes("products.restore")) throw forbidden();
+    if (query.includeInactive && !user.permissions.includes("*") && !user.permissions.includes("products.edit")) throw forbidden();
+    const where = { ...(query.archived ? { archivedAt: { not: null } } : { archivedAt: null, ...(query.includeInactive ? {} : { active: true }) }), ...(query.search ? { OR: [{ name: { contains: query.search } }, { sku: { contains: query.search } }, { variants: { some: { sku: { contains: query.search } } } }] } : {}) };
     const [items, totalItems] = await Promise.all([
       db.product.findMany({ where, include: { variants: { where: { active: true }, include: { balances: { include: { store: { select: { id: true, name: true } } } } } }, category: true, brand: true }, orderBy: { createdAt: "desc" }, skip: (query.page - 1) * query.perPage, take: query.perPage }),
       db.product.count({ where }),
@@ -21,6 +24,7 @@ export async function POST(request: NextRequest) {
   return api(request, async () => {
     const actor = await requireUser("products.create");
     const input = await bodyOf(request, productCreateSchema);
+    if (input.discountPrice && money(input.discountPrice) > money(input.sellingPrice)) throw validationError("Discount price cannot exceed the regular selling price.");
     if (new Set(input.variants.map((v) => v.sku)).size !== input.variants.length) throw conflict("Variant SKUs must be unique.");
     const product = await db.$transaction(async (tx) => {
       const created = await tx.product.create({ data: {
@@ -31,6 +35,7 @@ export async function POST(request: NextRequest) {
       await tx.activityLog.create({ data: { actorId: actor.id, action: "product.created", module: "products", resourceId: created.id, after: { sku: created.sku, variantCount: created.variants.length } } });
       return created;
     });
-    return product;
+    const canViewCosts = actor.permissions.includes("*") || actor.permissions.includes("costs.view");
+    return canViewCosts ? product : { ...product, purchaseCost: undefined, variants: product.variants.map((variant) => ({ ...variant, purchaseCost: undefined, averageCost: undefined })) };
   }, 201);
 }
