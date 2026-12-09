@@ -151,3 +151,11 @@
 - **Decision:** Add idempotent address create/edit/default/delete operations with optimistic address versions. Preserve one default where possible, transfer the default to another address when deleting the current default, and reject deletion if any order references the address.
 - **Reason:** Support address corrections without rewriting stored order snapshots or violating the address-history foreign key.
 - **Owner approval:** No business rules changed. MariaDB race behavior and customer order linkage still require integration tests.
+
+## 2026-12-08 — Customer directory UI vertical slice
+
+- **Affected area:** Workspace navigation and `/customers`.
+- **Missing or changed:** Customer APIs had no frontend entry point.
+- **Decision:** Add a `customers.view`-filtered navigation item and responsive customer directory with server search/pagination, create/detail/edit/archive/restore controls, and saved-address review/add. All browser requests use the same-origin API client; cost/summary metrics not returned by the APIs are not fabricated.
+- **Reason:** Connect the new customer APIs to an initial operational screen while avoiding mock customer data.
+- **Owner approval:** No business rules changed. Address edit/delete/set-default controls, customer-value summaries, and order-entry integration are pending.

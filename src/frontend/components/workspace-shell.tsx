@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Boxes, Building2, ChevronDown, LogOut, Menu, Shield, Users, X } from "lucide-react";
+import { Boxes, Building2, ChevronDown, Contact, LogOut, Menu, Shield, Users, X } from "lucide-react";
 import { apiRequest } from "@/frontend/lib/api-client/client";
 
 interface SessionUser {
@@ -17,6 +17,7 @@ interface SessionUser {
 
 const navigation = [
   { href: "/", label: "Overview", icon: Boxes },
+  { href: "/customers", label: "Customers", icon: Contact, permission: "customers.view" },
   { href: "/settings/general", label: "General settings", icon: Building2, permission: "settings.manage" },
   { href: "/admin/users", label: "Users", icon: Users, permission: "users.manage" },
   { href: "/admin/roles", label: "Roles & access", icon: Shield, permission: "roles.manage" },
@@ -115,6 +116,7 @@ function initials(name: string): string {
 }
 
 function pageTitle(pathname: string): string {
+  if (pathname.startsWith("/customers")) return "Customers";
   if (pathname.startsWith("/settings")) return "General settings";
   if (pathname.startsWith("/admin/users")) return "Users";
   if (pathname.startsWith("/admin/roles")) return "Roles & access";

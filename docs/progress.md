@@ -43,7 +43,7 @@
 - Replaced the foundation landing screen with a responsive authenticated workspace shell, permission-filtered navigation, session checks and sign-out.
 - Added sign-in and forced-password-change screens using the same-origin API client. The sign-in return path is restricted to local paths; public self-service recovery is not advertised while mail delivery is unavailable.
 - Added operational overview, General Settings tabs for business profile/localisation/store management, users list/create/detail/edit/status/password-reset/sign-out actions, and role list/create/duplicate/edit/delete workflows. Forms call the implemented versioned/idempotent APIs; no fabricated business metrics are rendered.
-- Remaining Phase 4 screens still depend on implementation of the corresponding backend domains and API contracts.
+- Added a permission-filtered Customer directory with server search/pagination, customer create/detail/edit/archive/restore flows, and address listing/addition wired to the same-origin APIs. Remaining Phase 4 screens still depend on implementation of the corresponding backend domains and API contracts.
 
 ## Architecture and decisions
 
@@ -56,7 +56,7 @@
 ## Checks
 
 - On Node 24.23.0: `npm run typecheck` passed; `npm run lint` passed; `npm test` passed (98 tests across 30 files).
-- `npm run build` passed, including the auth/administration/catalog/settings/store API routes, including catalog products and variant reads. Purchase list/detail/create/receipt/cancel, customer lookup/create/edit/archive/restore/delete/address maintenance, catalog variant-change preview, and the documented stock-hint route compile in the production build.
+- `npm run build` passed, including the auth/administration/catalog/settings/store API routes, including catalog products and variant reads. Purchase list/detail/create/receipt/cancel, customer lookup/create/edit/archive/restore/delete/address maintenance, the documented stock-hint route, and the `/customers` directory page compile in the production build.
 - `npm audit` passed with 0 vulnerabilities; final `git diff --check` passed.
 - Prisma WASM schema validation passed earlier; native CLI validation/migration generation could not run because the schema engine download failed at TLS connection setup.
 - `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npm run test:e2e` — attempted against the existing dev server; the test could not launch because Playwright's Chromium executable is not installed. No E2E pass is claimed; recorded and continuing per the refreshed prompt.
