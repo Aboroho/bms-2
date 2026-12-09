@@ -199,3 +199,9 @@
 - **Affected area:** `GET /orders/{orderId}/exchange-eligible-lines` and `POST /orders/{orderId}/exchanges/selection`.
 - **Decision:** Eligible reads subtract unexpired active selections and active/completed exchange links. Selection commands revalidate Delivered status and quantity inside a versioned/idempotent transaction, split partial quantities with proportional discount/net/cost snapshot allocation, and create 30-minute selection records without changing the original line status.
 - **Reason:** Establish a race-safe selection step before implementing atomic exchange-order creation and subsequent goods receipt/completion workflows.
+
+## 2026-12-08 — Exchange order creation integration
+
+- **Affected area:** `POST /orders` exchange object and `ExchangeOrderLink` lifecycle.
+- **Decision:** Normal order creation now accepts an exchange selection only when the actor also has `exchanges.manage`; the original order store is checked. Within the same transaction as normal new-order creation, the selection is revalidated, linked original line quantities move from Delivered to Exchange Processing, `ExchangeOrderLink` records are written, original order version/history/activity are updated, and the selection is consumed. No original-item value is applied as a discount or COD offset.
+- **Reason:** Connect the short-lived selection transaction to the ordinary order pipeline while preserving atomicity and the exchange operational-link model.
