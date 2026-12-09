@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Package, ShoppingBag, Truck, UserRound, Users, Warehouse, X, Settings2 } from 'lucide-react';
+import { Activity, BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Package, ShoppingBag, Truck, UserRound, Users, Warehouse, X, Settings2 } from 'lucide-react';
 import { apiFetch } from '@/frontend/lib/api-client';
 
 type User = { name: string; role: { name: string }; permissions: string[]; mustChangePassword?: boolean; assignedStores: { id: string; name: string; isPrimary: boolean }[] };
@@ -21,6 +21,7 @@ const links = [
   { section: 'System' },
   { label: 'Catalog Settings', href: '/settings/catalog', icon: Settings2, permission: 'catalog_settings.manage' },
   { label: 'Users, Roles & Stores', href: '/admin/users', icon: Settings2, permissions: ['users.manage', 'roles.manage', 'settings.manage'] },
+  { label: 'Activity', href: '/activity', icon: Activity, permission: 'activity.view' },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {

@@ -1,0 +1,32 @@
+'use client';
+
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
+import { apiFetch } from '@/frontend/lib/api-client';
+
+type ActivityRow = { id: string; actor: { id: string; name: string; username: string } | null; action: string; module: string; referenceType: string | null; referenceId: string | null; reason: string | null; before: unknown; after: unknown; requestId: string | null; createdAt: string };
+type ActivityData = { rows: ActivityRow[]; actors: { id: string; name: string; username: string }[]; modules: string[]; meta: { page: number; perPage: number; totalItems: number; totalPages: number; dateBasis: string; timezone: string } };
+export default function ActivityPage() {
+  const [permissions, setPermissions] = useState<string[]>([]); const [data, setData] = useState<ActivityData | null>(null); const [filters, setFilters] = useState({ userId: '', module: '', action: '', referenceId: '', from: '', to: '' }); const [appliedFilters, setAppliedFilters] = useState({ userId: '', module: '', action: '', referenceId: '', from: '', to: '' }); const [page, setPage] = useState(1); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const current = await apiFetch<{ permissions: string[] }>('auth/me'); setPermissions(current.permissions);
+      if (!current.permissions.includes('activity.view')) { setData(null); return; }
+      const params = new URLSearchParams({ page: String(page), perPage: '25' }); for (const [key, value] of Object.entries(appliedFilters)) if (value) params.set(key, value);
+      setData(await apiFetch<ActivityData>(`activity?${params.toString()}`));
+    } catch (issue) { setError(issue instanceof Error ? issue.message : 'Unable to load activity history.'); }
+    finally { setLoading(false); }
+  }, [appliedFilters, page]);
+  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
+  function submit(event: FormEvent) { event.preventDefault(); setPage(1); setAppliedFilters({ ...filters }); }
+  if (!permissions.includes('activity.view') && !loading) return <section className="panel">You do not have permission to view activity history.</section>;
+  return <div>
+    <div className="page-head"><div><p className="eyebrow">System · Audit</p><h1 className="page-title">Activity history</h1><p className="page-subtitle">Read-only record of operational changes, actors, reasons and request IDs.</p></div><button className="button secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Refresh</button></div>
+    {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+    <section className="panel" style={{ marginBottom: 16 }}><form onSubmit={submit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', alignItems: 'end', gap: 9 }}><label>User<select className="input" value={filters.userId} onChange={(event) => setFilters({ ...filters, userId: event.target.value })}><option value="">All users</option>{data?.actors.map((actor) => <option key={actor.id} value={actor.id}>{actor.name} · {actor.username}</option>)}</select></label><label>Module<select className="input" value={filters.module} onChange={(event) => setFilters({ ...filters, module: event.target.value })}><option value="">All modules</option>{data?.modules.map((module) => <option key={module} value={module}>{module}</option>)}</select></label><label>Action contains<input className="input" maxLength={100} value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} /></label><label>Record reference<input className="input" maxLength={64} value={filters.referenceId} onChange={(event) => setFilters({ ...filters, referenceId: event.target.value })} /></label><label>From<input className="input" type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} /></label><label>To<input className="input" type="date" min={filters.from || undefined} value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} /></label><button className="button"><Activity size={15} /> Apply filters</button></form><p className="secondary-text" style={{ margin: '8px 0 0' }}>Date basis: {data?.meta.dateBasis ?? 'activity timestamp'} · Asia/Dhaka</p></section>
+    <section className="panel"><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}><h2 className="panel-title">Activity records</h2><span className="secondary-text">{data?.meta.totalItems ?? 0} total</span></div>{loading ? <p className="secondary-text">Loading activity…</p> : <div className="table-wrap"><table><thead><tr><th>Timestamp</th><th>User</th><th>Module / action</th><th>Record</th><th>Reason</th><th>Details</th></tr></thead><tbody>{data?.rows.map((row) => <tr key={row.id}><td>{new Date(row.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}</td><td>{row.actor?.name ?? 'System'}{row.actor && <div className="secondary-text">{row.actor.username}</div>}</td><td>{row.module}<div className="secondary-text">{row.action}</div></td><td>{row.referenceType ?? '—'}<div className="secondary-text">{row.referenceId ?? '—'}</div></td><td>{row.reason ?? '—'}</td><td><details><summary style={{ cursor: 'pointer' }}>View</summary><pre style={{ maxWidth: 440, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11 }}>{JSON.stringify({ before: row.before, after: row.after, requestId: row.requestId }, null, 2)}</pre></details></td></tr>)}{!data?.rows.length && <tr><td colSpan={6}>No activity matches these filters.</td></tr>}</tbody></table></div>}
+      {data && data.meta.totalPages > 1 && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}><button className="button secondary" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button><span className="secondary-text">Page {page} of {data.meta.totalPages}</span><button className="button secondary" disabled={page >= data.meta.totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button></div>}
+    </section>
+  </div>;
+}
