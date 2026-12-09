@@ -211,3 +211,9 @@
 - **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/receive-goods`.
 - **Decision:** Added an idempotent/versioned command to receive selected original exchange quantities at the original order's store. It revalidates active exchange links and remaining quantities, updates Pending Inspection balances, writes immutable exchange goods receipts and inventory movements, and keeps the exchange's financial/order workflow independent. A persistent `exchange_goods_not_received` warning is maintained until the follow-up inspection workflow is completed.
 - **Reason:** Record physical return receipt without selecting an arbitrary inventory location or changing COD on the exchange order.
+
+## 2026-12-08 — Exchange-goods inspection
+
+- **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/inspection`.
+- **Decision:** Added explicit per-receipt Restocked/Damaged outcomes, full pending-quantity validation, original-store balance movements from Pending Inspection to On-hand/Damaged, immutable inspection lines, actor/activity/idempotency, version checks, and conditional resolution of `exchange_goods_not_received` only when every linked original quantity has been received and inspected.
+- **Reason:** Preserve the original exchange order's COD/fulfilment path while accounting for returned original goods independently.
