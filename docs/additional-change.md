@@ -305,3 +305,9 @@
 - **Affected area:** `/reports` and inventory report APIs.
 - **Decision:** Added current stock, stock-by-store, low-stock and cost-permission-gated inventory valuation reports, with store scoping, pagination/search, Decimal valuation that excludes Damaged stock, and a report workspace UI. The reports catalogue exposes only these implemented types; unsupported report kinds return 404 rather than fabricated figures.
 - **Reason:** Begin reports using existing stock/cost ledgers while preserving the project rule not to claim unimplemented sales, courier or profit totals.
+
+## 2026-12-08 — Operational inventory and finance settings
+
+- **Affected area:** `/settings/operations` and `/api/v1/settings/inventory`, `/api/v1/settings/orders-finance`.
+- **Decision:** Added versioned, idempotent settings APIs and a settings interface for low-stock threshold, stock-adjustment reasons, order attention hours, refund methods and refund reasons. Option list replacement deactivates omitted codes rather than deleting history. Seed now includes default adjustment reasons alongside refund choices.
+- **Reason:** Make operational option catalogs and thresholds manageable using the existing settings and `setting_options` models.

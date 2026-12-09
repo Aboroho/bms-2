@@ -1,0 +1,10 @@
+import {z} from "zod";
+import {getInventorySettings,updateInventorySettings} from "@/backend/modules/settings/application/operational-settings-service";
+import {choiceSchema,operationalError,operationalKey,parseOperationalBody} from "@/backend/modules/settings/transport/operational-settings-api";
+import {assertSameOrigin} from "@/backend/modules/access-control/transport/session-cookie";
+import {withPermissionApi} from "@/backend/shared/transport/authenticated-api";
+import {apiSuccessResponse} from "@/backend/shared/transport/api-handler";
+export const runtime="nodejs";
+const schema=z.object({version:z.number().int().min(1),globalLowStockThreshold:z.number().int().min(0).max(100000),adjustmentReasons:z.array(choiceSchema).min(1).max(50)}).strict();
+export const GET=withPermissionApi("settings.manage",async(_request,context)=>{try{return apiSuccessResponse(await getInventorySettings(),context.requestId);}catch(e){operationalError(e);}});
+export const PATCH=withPermissionApi("settings.manage",async(request,context)=>{assertSameOrigin(request);const key=operationalKey(request),input=await parseOperationalBody(request,schema);try{const result=await updateInventorySettings(input,context.user.id,key);return apiSuccessResponse(result.data,context.requestId,{replayed:result.replayed},result.status);}catch(e){operationalError(e);}});

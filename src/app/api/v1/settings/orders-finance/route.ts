@@ -1,0 +1,10 @@
+import {z} from "zod";
+import {getOrdersFinanceSettings,updateOrdersFinanceSettings} from "@/backend/modules/settings/application/operational-settings-service";
+import {choiceSchema,operationalError,operationalKey,parseOperationalBody} from "@/backend/modules/settings/transport/operational-settings-api";
+import {assertSameOrigin} from "@/backend/modules/access-control/transport/session-cookie";
+import {withPermissionApi} from "@/backend/shared/transport/authenticated-api";
+import {apiSuccessResponse} from "@/backend/shared/transport/api-handler";
+export const runtime="nodejs";
+const schema=z.object({version:z.number().int().min(1),orderAttentionThreshold:z.string().regex(/^\d+(?:\.\d{1,2})?$/),refundMethods:z.array(choiceSchema).min(1).max(50),refundReasons:z.array(choiceSchema).min(1).max(50)}).strict();
+export const GET=withPermissionApi("settings.manage",async(_request,context)=>{try{return apiSuccessResponse(await getOrdersFinanceSettings(),context.requestId);}catch(e){operationalError(e);}});
+export const PATCH=withPermissionApi("settings.manage",async(request,context)=>{assertSameOrigin(request);const key=operationalKey(request),input=await parseOperationalBody(request,schema);try{const result=await updateOrdersFinanceSettings(input,context.user.id,key);return apiSuccessResponse(result.data,context.requestId,{replayed:result.replayed},result.status);}catch(e){operationalError(e);}});

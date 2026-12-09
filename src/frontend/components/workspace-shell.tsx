@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, BarChart3, Boxes, BriefcaseBusiness, Building2, ChevronDown, Contact, Image as ImageIcon, LogOut, ShoppingBag, Menu, Shield, Users, X } from "lucide-react";
+import { Activity, BarChart3, Boxes, BriefcaseBusiness, Building2, ChevronDown, Contact, Image as ImageIcon, LogOut, ShoppingBag, Menu, Shield, SlidersHorizontal, Users, X } from "lucide-react";
 import { apiRequest } from "@/frontend/lib/api-client/client";
 
 interface SessionUser {
@@ -22,6 +22,7 @@ const navigation = [
   { href: "/purchases", label: "Purchases", icon: ShoppingBag, permission: "purchases.view" },
   { href: "/catalog", label: "Catalog", icon: ImageIcon, permission: "products.view" },
   { href: "/settings/general", label: "General settings", icon: Building2, permission: "settings.manage" },
+  { href: "/settings/operations", label: "Operational settings", icon: SlidersHorizontal, permission: "settings.manage" },
   { href: "/activity", label: "Activity history", icon: Activity, permission: "activity.view" },
   { href: "/reports", label: "Reports", icon: BarChart3, permission: "reports.view" },
   { href: "/admin/users", label: "Users", icon: Users, permission: "users.manage" },
