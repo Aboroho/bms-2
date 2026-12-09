@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Activity, ArrowDownUp, CircleAlert, Search, Warehouse } from 'lucide-react';
+import { Activity, ArrowDownUp, CircleAlert, ClipboardList, Search, Warehouse } from 'lucide-react';
 import { apiFetch, apiFetchPage, type ApiPage } from '@/frontend/lib/api-client';
 
 type Stock = { id: string; sku: string; title: string; product: { title: string }; stores: { storeId: string; storeName: string; onHand: number; reserved: number; available: number; pendingInspection: number; damaged: number }[]; onHand: number; reserved: number; available: number; pendingInspection: number; damaged: number; threshold: number; stockStatus: string; averageCost?: string; valuation?: string };
@@ -23,7 +23,7 @@ export default function InventoryPage() {
   const rows = page?.data ?? [];
   const assignedStoreIds = useMemo(() => new Set(user?.assignedStores.map((item) => item.id) ?? []), [user]);
   return <>
-    <div className="page-head"><div><p className="eyebrow">Catalog · Stock control</p><h1 className="page-title">Inventory</h1><p className="page-subtitle">A live view of on-hand, reserved and sellable stock.</p></div>{user?.permissions.includes('inventory.adjust') && <button className="button" onClick={() => setShowAdjustment(!showAdjustment)}><ArrowDownUp size={15} /> Adjust stock</button>}</div>
+    <div className="page-head"><div><p className="eyebrow">Catalog · Stock control</p><h1 className="page-title">Inventory</h1><p className="page-subtitle">A live view of on-hand, reserved and sellable stock.</p></div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Link className="button secondary" href="/inventory/adjustments"><ClipboardList size={15} /> Adjustment log</Link>{user?.permissions.includes('inventory.adjust') && <button className="button" onClick={() => setShowAdjustment(!showAdjustment)}><ArrowDownUp size={15} /> Adjust stock</button>}</div></div>
     <div className="cards"><Mini label="Variants shown" value={page ? page.meta.totalItems.toLocaleString() : '—'} /><Mini label="Available units" value={rows.reduce((sum, item) => sum + item.available, 0).toLocaleString()} /><Mini label="Awaiting inspection" value={rows.reduce((sum, item) => sum + item.pendingInspection, 0).toLocaleString()} /><Mini label="Needs attention" value={rows.filter((item) => item.available <= item.threshold).length.toLocaleString()} /></div>
     {showAdjustment && user && <AdjustmentForm stores={(page?.meta.stores ?? []).filter((store) => user.isAdministrator || assignedStoreIds.has(store.id))} defaultStoreId={defaultStoreId} rows={rows} allowOverride={user.permissions.includes('inventory.override')} onCancel={() => setShowAdjustment(false)} onSaved={() => { setShowAdjustment(false); load(); }} />}
     {error && <div className="alert" role="alert">{error} <button onClick={load} style={{ border: 0, background: 'none', color: 'inherit', textDecoration: 'underline' }}>Retry</button></div>}
