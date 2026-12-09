@@ -20,6 +20,7 @@ const links = [
   { label: 'Reports', href: '/reports', icon: BarChart3, permission: 'reports.view' },
   { section: 'System' },
   { label: 'Catalog Settings', href: '/settings/catalog', icon: Settings2, permission: 'catalog_settings.manage' },
+  { label: 'Business Settings', href: '/settings/business', icon: Settings2, permission: 'settings.manage' },
   { label: 'Users, Roles & Stores', href: '/admin/users', icon: Settings2, permissions: ['users.manage', 'roles.manage', 'settings.manage'] },
   { label: 'Activity', href: '/activity', icon: Activity, permission: 'activity.view' },
 ] as const;
