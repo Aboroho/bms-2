@@ -35,6 +35,12 @@ enum PurchaseStatus {
   RECEIVED
   CANCELLED
 }
+enum TransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
 enum MovementType {
   PURCHASE_RECEIPT
   ORDER_DISPATCH
@@ -71,6 +77,8 @@ model Store {
   movements InventoryMovement[]
   adjustments InventoryAdjustment[]
   receivingBatches ReceivingBatch[]
+  outboundTransfers Transfer[] @relation("transfer_source")
+  inboundTransfers Transfer[] @relation("transfer_destination")
   @@map("stores")
 }
 model Role {
@@ -172,6 +180,7 @@ model ProductVariant {
   purchaseLines PurchaseLine[]
   adjustmentLines InventoryAdjustmentLine[]
   receivingBatchLines ReceivingBatchLine[]
+  transferLines TransferLine[]
   @@index([productId])
   @@map("product_variants")
 }
@@ -207,6 +216,42 @@ model InventoryMovement {
   @@index([variantId,storeId,createdAt])
   @@index([referenceType,referenceId])
   @@map("inventory_movements")
+}
+model Transfer {
+  id String @id @default(cuid()) @db.VarChar(30)
+  transferNumber String @unique @map("transfer_number") @db.VarChar(30)
+  sourceStoreId String @map("source_store_id") @db.VarChar(30)
+  destinationStoreId String @map("destination_store_id") @db.VarChar(30)
+  status TransferStatus @default(DRAFT)
+  reason String? @db.VarChar(500)
+  createdById String @map("created_by_id") @db.VarChar(30)
+  sentById String? @map("sent_by_id") @db.VarChar(30)
+  receivedById String? @map("received_by_id") @db.VarChar(30)
+  cancelledById String? @map("cancelled_by_id") @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  sentAt DateTime? @map("sent_at") @db.DateTime(3)
+  receivedAt DateTime? @map("received_at") @db.DateTime(3)
+  cancelledAt DateTime? @map("cancelled_at") @db.DateTime(3)
+  sourceStore Store @relation("transfer_source",fields:[sourceStoreId],references:[id],onDelete:Restrict)
+  destinationStore Store @relation("transfer_destination",fields:[destinationStoreId],references:[id],onDelete:Restrict)
+  lines TransferLine[]
+  @@index([sourceStoreId,status,createdAt])
+  @@index([destinationStoreId,status,createdAt])
+  @@map("transfers")
+}
+model TransferLine {
+  id String @id @default(cuid()) @db.VarChar(30)
+  transferId String @map("transfer_id") @db.VarChar(30)
+  variantId String @map("variant_id") @db.VarChar(30)
+  skuSnapshot String @map("sku_snapshot") @db.VarChar(80)
+  productNameSnapshot String @map("product_name_snapshot") @db.VarChar(180)
+  variantLabelSnapshot String @map("variant_label_snapshot") @db.VarChar(180)
+  quantity Int
+  transfer Transfer @relation(fields:[transferId],references:[id],onDelete:Restrict)
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:Restrict)
+  @@index([transferId])
+  @@index([variantId])
+  @@map("transfer_lines")
 }
 model InventoryAdjustment {
   id String @id @default(cuid()) @db.VarChar(30)
