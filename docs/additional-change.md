@@ -181,3 +181,9 @@
 - **Affected area:** authenticated `/purchases` workspace and permission-filtered navigation.
 - **Decision:** Added purchase directory search/status filters, purchase detail drawer, create form using active suppliers/stores/product variants, receipt posting, and pre-receipt cancellation. Purchase creation UI requires `purchases.create` and `costs.view` because line unit cost is required by the contract; received cost details remain server-redacted for users without cost access.
 - **Reason:** Close the specified purchase-workspace gap while keeping all mutations on existing same-origin versioned/idempotent APIs.
+
+## 2026-12-08 — Manual line delivery resolution
+
+- **Affected area:** `POST /orders/{orderId}/lines/{lineId}/mark-delivered` and order detail items.
+- **Decision:** Added a versioned/idempotent command for a dispatched line only, storing the supplied offset-aware delivery timestamp, actor/note history, activity, and a BP-48-derived order status. The Orders workspace exposes the action only to users with `orders.line_status` on dispatched lines.
+- **Reason:** Complete the staff manual-delivery contract without pretending courier integrations or webhook-driven partial-delivery resolution exist.
