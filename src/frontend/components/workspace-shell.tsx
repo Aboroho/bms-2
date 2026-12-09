@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Boxes, Building2, ChevronDown, Contact, Image as ImageIcon, LogOut, ShoppingBag, Menu, Shield, Users, X } from "lucide-react";
+import { Activity, Boxes, Building2, ChevronDown, Contact, Image as ImageIcon, LogOut, ShoppingBag, Menu, Shield, Users, X } from "lucide-react";
 import { apiRequest } from "@/frontend/lib/api-client/client";
 
 interface SessionUser {
@@ -22,6 +22,7 @@ const navigation = [
   { href: "/purchases", label: "Purchases", icon: ShoppingBag, permission: "purchases.view" },
   { href: "/catalog", label: "Catalog", icon: ImageIcon, permission: "products.view" },
   { href: "/settings/general", label: "General settings", icon: Building2, permission: "settings.manage" },
+  { href: "/activity", label: "Activity history", icon: Activity, permission: "activity.view" },
   { href: "/admin/users", label: "Users", icon: Users, permission: "users.manage" },
   { href: "/admin/roles", label: "Roles & access", icon: Shield, permission: "roles.manage" },
 ];
@@ -124,6 +125,7 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith("/purchases")) return "Purchases";
   if (pathname.startsWith("/catalog")) return "Catalog";
   if (pathname.startsWith("/settings")) return "General settings";
+  if (pathname.startsWith("/activity")) return "Activity history";
   if (pathname.startsWith("/admin/users")) return "Users";
   if (pathname.startsWith("/admin/roles")) return "Roles & access";
   return "Overview";

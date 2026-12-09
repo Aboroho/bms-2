@@ -281,3 +281,9 @@
 - **Affected area:** `GET/POST /settings/couriers`, `PATCH /settings/couriers/{providerId}`, test-connection and webhook-info endpoints.
 - **Decision:** Added permission-gated provider configuration CRUD with idempotent create/update, optimistic version checks, audit entries, masked credential presence, AES-256-GCM credential encryption, and recent webhook event metadata. Credentials are separate from readable provider settings and require a 32-byte hex `COURIER_CREDENTIALS_KEY`; generate one with `openssl rand -hex 32` and configure it in the server environment. The connection-test endpoint explicitly reports that no adapter is configured rather than falsely claiming success.
 - **Reason:** Establish the operational-settings contract and safe credential storage before provider-specific courier integration. Provider adapters, webhook ingestion, order submission/withdrawal, and actual network connection testing remain outstanding.
+
+## 2026-12-08 — Activity history read workflow
+
+- **Affected area:** `GET /api/v1/activity`, `GET /api/v1/activity/{activityId}`, and `/activity`.
+- **Decision:** Added permission-gated, read-only activity search with user/module/action/record/date filters, Dhaka-inclusive date boundaries, pagination, and before/after detail display. Audit payloads remain read-only and the screen shows system actions distinctly.
+- **Reason:** Implement the specified audit trail browsing workflow using existing append-only activity records.
