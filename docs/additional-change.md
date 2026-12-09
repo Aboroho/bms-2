@@ -143,3 +143,11 @@
 - **Decision:** Add customer list/detail, active phone matching, and idempotent create with nested contact/address rows, one optional default address, order count, and last order date. Normalize Bangladesh local `01...`, `8801...`, and `+8801...` numbers; phones remain non-unique and matching returns all active customers. Do not compute customer purchase-value summaries until the excluded-order-state rules referenced by the spec are available.
 - **Reason:** Build the data-entry and customer-matching foundation without merging records or claiming a cash/purchase metric from incomplete order-state rules.
 - **Owner approval:** No business rules changed. Address CRUD and order integration remain pending; purchase-value summary stays omitted until order-state exclusion rules can be verified.
+
+## 2026-12-08 — Customer address maintenance
+
+- **Affected area:** `POST /customers/{customerId}/addresses`, `PATCH`/`DELETE /customers/{customerId}/addresses/{addressId}`, and `POST /customers/{customerId}/addresses/{addressId}/set-default`.
+- **Missing or changed:** Address management routes were specified but absent; order rows may hold a restrictive FK to a customer address.
+- **Decision:** Add idempotent address create/edit/default/delete operations with optimistic address versions. Preserve one default where possible, transfer the default to another address when deleting the current default, and reject deletion if any order references the address.
+- **Reason:** Support address corrections without rewriting stored order snapshots or violating the address-history foreign key.
+- **Owner approval:** No business rules changed. MariaDB race behavior and customer order linkage still require integration tests.
