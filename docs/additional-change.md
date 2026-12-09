@@ -252,5 +252,12 @@
 ## 2026-12-08 — Partially delivered line resolution
 
 - **Affected area:** `POST /orders/{orderId}/lines/resolve-partial-delivery`, manual Orders detail actions, and return reason validation.
-- **Decision:** Added independent per-line delivery/return decisions. Delivered lines reuse the manual delivery service; Return Processing decisions invoke the existing return flow with the full unresolved line quantity and its configured audit trail. The orchestrator advances optimistic versions after each success, reports blocked lines without suppressing other outcomes, and derives retry keys per decision. Return decisions additionally require `returns.manage`. Added the documented `courier_return` return reason.
+- **Decision:** Added independent per-line delivery/return decisions. Delivered lines reuse the manual delivery service; Return Processing decisions invoke the existing return flow with the full unresolved line quantity and its configured audit trail. The orchestrator advances optimistic versions after each success, reports blocked lines without suppressing other outcomes, and derives retry keys per decision. Return decisions additionally require `returns.manage`. Added the documented `courier_return` return reason. Return history reads are available to order viewers for inspection workflows; mutation endpoints retain their specialized permissions.
 - **Reason:** Allow staff to resolve courier partial-delivery ambiguity through existing inventory/status workflows rather than a second status mutation implementation.
+
+
+## 2026-12-08 — Returns controls in Orders detail
+
+- **Affected area:** Orders detail line actions and return history panel.
+- **Decision:** Added permission-gated start-return actions for eligible Dispatched/Delivered lines, physical receipt actions for started cases, and explicit per-line Restocked/Damaged inspection prompts. Return history GET is order-view-scoped so inspectors can load the required immutable case data while receive/inspect mutations retain their narrower permissions.
+- **Reason:** Complete the operational UI for the already implemented returns lifecycle without changing customer master records or inferring inspection outcomes.
