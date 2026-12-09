@@ -299,3 +299,9 @@
 - **Affected area:** `/admin/employees` and `/api/v1/admin/employees`.
 - **Decision:** Added a permission-gated employee directory with search, status filtering, create/edit, optional existing-user linking, and delete controls. The API supports paginated list/detail/create/versioned edit/delete; writes are same-origin, idempotent, and audited. A linked employee record must be unlinked before deletion, and a user cannot be linked to multiple employee records. The UI does not create user accounts; use Users administration for access credentials and permissions.
 - **Reason:** Fill the remaining employee-directory administration workflow while keeping account provisioning separate and secure.
+
+## 2026-12-08 — Inventory reports slice
+
+- **Affected area:** `/reports` and inventory report APIs.
+- **Decision:** Added current stock, stock-by-store, low-stock and cost-permission-gated inventory valuation reports, with store scoping, pagination/search, Decimal valuation that excludes Damaged stock, and a report workspace UI. The reports catalogue exposes only these implemented types; unsupported report kinds return 404 rather than fabricated figures.
+- **Reason:** Begin reports using existing stock/cost ledgers while preserving the project rule not to claim unimplemented sales, courier or profit totals.
