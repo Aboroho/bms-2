@@ -29,7 +29,7 @@ The repo uses `src/app` for Next.js routes/pages, `src/frontend` for the API cli
 - `npm run db:validate` — passed, schema and migration scalar columns checked.
 - `npm run build` — passed with Next.js 16.5.1/Turbopack and route output.
 - `npm audit --omit=dev` — passed, zero production vulnerabilities.
-- Next 16 development preview on port 3001 started; `/login`, `/transfers`, `/inventory`, `/customers` and `/products` returned HTTP 200 and unauthenticated `/api/v1/auth/me` returned HTTP 401.
+- Next 16 development preview on port 3001 started; `/login`, `/transfers`, `/inventory`, `/customers`, `/products` and `/products/test` returned HTTP 200; unauthenticated `/api/v1/auth/me` and `/api/v1/products` returned HTTP 401.
 - Vitest emitted a non-failing config-loader warning. Node available in this sandbox is 22.22.3, below the specified Node 24 engine. No MySQL server/client is available here; migration application, DB-backed integration tests, concurrency tests, and Hostinger capability checks have not been run. No end-to-end Playwright journeys have been run.
 
 ## Required remaining work / blockers
