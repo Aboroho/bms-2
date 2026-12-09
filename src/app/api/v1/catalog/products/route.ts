@@ -36,7 +36,7 @@ export const GET = withPermissionApi("products.view", async (request, context) =
   if ((categoryId && !publicId.safeParse(categoryId).success) || (brandId && !publicId.safeParse(brandId).success) || (search && search.length > 100) || (discountRaw && !["true", "false"].includes(discountRaw))) throw new ApiHttpError(400, "INVALID_QUERY", "One or more filters are invalid.");
   const result = await listProducts({ page, perPage, status: statusRaw as "active" | "inactive" | "archived" | undefined, categoryId: categoryId || undefined, brandId: brandId || undefined, search: search || undefined, hasDiscountPrice: discountRaw ? discountRaw === "true" : undefined });
   const canViewCosts = context.user.permissions.includes("costs.view");
-  return apiSuccessResponse({ ...result, data: result.data.map((product) => stripCosts(product, canViewCosts)) }, context.requestId);
+  return apiSuccessResponse(result.data.map((product) => stripCosts(product, canViewCosts)), context.requestId, result.meta);
 });
 
 export const POST = withPermissionApi("products.create", async (request, context) => {

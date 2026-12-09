@@ -14,7 +14,7 @@ describe("catalog product APIs", () => {
     mocks.listProducts.mockResolvedValue({ data: [{ publicId: "product_01", title: "Sandal", purchaseCost: "10.00", variants: [{ sku: "S-1", purchaseCostOverride: "2.00", averageCost: "3.00" }] }], meta: { page: 1, perPage: 25, total: 1, totalPages: 1 } });
     const response = await GET(new Request("https://app.example.test/api/v1/catalog/products?search=sandal&perPage=25", { headers: { cookie: "bms_session=session" } }));
     expect(response.status).toBe(200); expect(mocks.listProducts).toHaveBeenCalledWith(expect.objectContaining({ search: "sandal", page: 1, perPage: 25 }));
-    const body = await response.json(); expect(body.data.data[0]).not.toHaveProperty("purchaseCost"); expect(body.data.data[0].variants[0]).not.toHaveProperty("averageCost");
+    const body = await response.json(); expect(body.data[0]).not.toHaveProperty("purchaseCost"); expect(body.data[0].variants[0]).not.toHaveProperty("averageCost"); expect(body.meta.totalPages).toBe(1);
   });
   it("rejects an invalid query before listing", async () => {
     const response = await GET(new Request("https://app.example.test/api/v1/catalog/products?page=0", { headers: { cookie: "bms_session=session" } }));

@@ -261,3 +261,17 @@
 - **Affected area:** Orders detail line actions and return history panel.
 - **Decision:** Added permission-gated start-return actions for eligible Dispatched/Delivered lines, physical receipt actions for started cases, and explicit per-line Restocked/Damaged inspection prompts. Return history GET is order-view-scoped so inspectors can load the required immutable case data while receive/inspect mutations retain their narrower permissions.
 - **Reason:** Complete the operational UI for the already implemented returns lifecycle without changing customer master records or inferring inspection outcomes.
+
+
+## 2026-12-08 — Consistent catalog product pagination envelope
+
+- **Affected area:** `GET /catalog/products` and its Catalog, Purchase, and Orders consumers.
+- **Decision:** Return the product array in the standard `data` envelope and pagination metadata in top-level `meta`, matching other list APIs. Updated the route test and the Orders product picker to use this shape.
+- **Reason:** Correct the nested response shape that prevented existing Catalog/Purchase product selectors and the Orders editor from consuming product pages consistently.
+
+
+## 2026-12-08 — Normal order creation UI
+
+- **Affected area:** `/orders/new` and Orders workspace navigation.
+- **Decision:** Added a permission-gated order creation form for all supported sales channels, stores, customer snapshots, active variants, quantities, discounts, delivery charge and notes. It posts the full order to the existing server-calculated, idempotent API; in-store orders omit delivery/customer fields and use the server's immediate-sale behavior. Product search loads only when `products.view` is granted.
+- **Reason:** Close the missing frontend entry point for the implemented order creation domain.
