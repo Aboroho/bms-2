@@ -275,3 +275,9 @@
 - **Affected area:** `/orders/new` and Orders workspace navigation.
 - **Decision:** Added a permission-gated order creation form for all supported sales channels, stores, new or saved customers/addresses, active variants, quantities, discounts, delivery charge and notes. It posts the full order to the existing server-calculated, idempotent API; in-store orders omit delivery/customer fields and use the server's immediate-sale behavior. Product search loads only when `products.view` is granted.
 - **Reason:** Close the missing frontend entry point for the implemented order creation domain.
+
+## 2026-12-08 — Courier provider settings API foundation
+
+- **Affected area:** `GET/POST /settings/couriers`, `PATCH /settings/couriers/{providerId}`, test-connection and webhook-info endpoints.
+- **Decision:** Added permission-gated provider configuration CRUD with idempotent create/update, optimistic version checks, audit entries, masked credential presence, AES-256-GCM credential encryption, and recent webhook event metadata. Credentials are separate from readable provider settings and require a 32-byte hex `COURIER_CREDENTIALS_KEY`; generate one with `openssl rand -hex 32` and configure it in the server environment. The connection-test endpoint explicitly reports that no adapter is configured rather than falsely claiming success.
+- **Reason:** Establish the operational-settings contract and safe credential storage before provider-specific courier integration. Provider adapters, webhook ingestion, order submission/withdrawal, and actual network connection testing remain outstanding.
