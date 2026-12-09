@@ -235,3 +235,9 @@
 - **Affected area:** `POST /orders/{orderId}/exchanges/{exchangeOrderId}/reverse-goods-receipt`.
 - **Decision:** Restricted the versioned/idempotent reversal to the Administrator role with `exchanges.goods_receipt_override`. The transaction refuses any inspected receipt or insufficient Pending Inspection balance, marks receipt rows reversed rather than deleting them, decrements Pending Inspection, appends compensating inventory movements, and records the reason/activity.
 - **Reason:** Support the documented correction path while preserving physical receipt and inspection history.
+
+## 2026-12-08 — Mark Dispatched workflow
+
+- **Affected area:** `POST /orders/{orderId}/dispatch` and Orders detail action.
+- **Decision:** Added a confirmation- and version-gated transaction for Ready to Dispatch orders. It validates one active reservation per line, atomically deducts On-hand/releases Reserved, captures current Average Cost, records both bucket movements, dispatches every line, and updates order status/history/activity/idempotency. The UI shows the action only for `orders.dispatch` users and requires an explicit physical-handoff confirmation.
+- **Reason:** Implement BP-52 without conflating provider submission (still outstanding) with physical handoff.
