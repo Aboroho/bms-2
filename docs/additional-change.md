@@ -187,3 +187,9 @@
 - **Affected area:** `POST /orders/{orderId}/lines/{lineId}/mark-delivered` and order detail items.
 - **Decision:** Added a versioned/idempotent command for a dispatched line only, storing the supplied offset-aware delivery timestamp, actor/note history, activity, and a BP-48-derived order status. The Orders workspace exposes the action only to users with `orders.line_status` on dispatched lines.
 - **Reason:** Complete the staff manual-delivery contract without pretending courier integrations or webhook-driven partial-delivery resolution exist.
+
+## 2026-12-08 — External catalog image URL preview
+
+- **Affected area:** authenticated `/catalog` page and external primary-image URL updates.
+- **Decision:** Added a catalog directory and image editor. A URL must pass the existing same-origin validation API before the browser renders its direct image preview; the UI explicitly notes that the server does not fetch or inspect remote image content. Save uses product version and idempotency through the existing PATCH route.
+- **Reason:** Complete the requested preview interaction without introducing server-side remote fetching or expanding SSRF exposure. Remote requests are made by the user's browser only after a deliberate preview action.
