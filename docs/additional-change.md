@@ -142,4 +142,4 @@
 - **Missing or changed:** Customer APIs were specified but absent. The schema stores primary/alternative contacts as `CustomerPhone` rows and has no unique phone constraint.
 - **Decision:** Add customer list/detail, active phone matching, and idempotent create with nested contact/address rows, one optional default address, order count, and last order date. Normalize Bangladesh local `01...`, `8801...`, and `+8801...` numbers; phones remain non-unique and matching returns all active customers. Do not compute customer purchase-value summaries until the excluded-order-state rules referenced by the spec are available.
 - **Reason:** Build the data-entry and customer-matching foundation without merging records or claiming a cash/purchase metric from incomplete order-state rules.
-- **Owner approval:** No business rules changed. Customer update/archive/restore/delete, address CRUD, and order integration remain pending.
+- **Owner approval:** No business rules changed. Address CRUD and order integration remain pending; purchase-value summary stays omitted until order-state exclusion rules can be verified.
