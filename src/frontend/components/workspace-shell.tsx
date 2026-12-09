@@ -19,6 +19,7 @@ const navigation = [
   { href: "/", label: "Overview", icon: Boxes },
   { href: "/customers", label: "Customers", icon: Contact, permission: "customers.view" },
   { href: "/orders", label: "Orders", icon: ShoppingBag, permission: "orders.view" },
+  { href: "/purchases", label: "Purchases", icon: ShoppingBag, permission: "purchases.view" },
   { href: "/settings/general", label: "General settings", icon: Building2, permission: "settings.manage" },
   { href: "/admin/users", label: "Users", icon: Users, permission: "users.manage" },
   { href: "/admin/roles", label: "Roles & access", icon: Shield, permission: "roles.manage" },
@@ -119,6 +120,7 @@ function initials(name: string): string {
 function pageTitle(pathname: string): string {
   if (pathname.startsWith("/customers")) return "Customers";
   if (pathname.startsWith("/orders")) return "Orders";
+  if (pathname.startsWith("/purchases")) return "Purchases";
   if (pathname.startsWith("/settings")) return "General settings";
   if (pathname.startsWith("/admin/users")) return "Users";
   if (pathname.startsWith("/admin/roles")) return "Roles & access";
