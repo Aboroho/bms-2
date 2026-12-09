@@ -849,3 +849,45 @@ CREATE TABLE `refunds` (
 
 ALTER TABLE `products` ADD COLUMN `version` INT UNSIGNED NOT NULL DEFAULT 1;
 ALTER TABLE `product_variants` ADD COLUMN `version` INT UNSIGNED NOT NULL DEFAULT 1;
+
+CREATE TABLE `product_attributes` (
+  `id` INT UNSIGNED AUTO_INCREMENT NOT NULL,
+  `public_id` VARCHAR(30) NOT NULL,
+  `name` VARCHAR(80) NOT NULL,
+  `status` ENUM('ACTIVE','INACTIVE','ARCHIVED') DEFAULT 'ACTIVE' NOT NULL,
+  `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `product_attributes_public_id_key` (`public_id`),
+  UNIQUE KEY `product_attributes_name_key` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `product_attribute_values` (
+  `id` INT UNSIGNED AUTO_INCREMENT NOT NULL,
+  `public_id` VARCHAR(30) NOT NULL,
+  `attribute_id` INT UNSIGNED NOT NULL,
+  `value` VARCHAR(80) NOT NULL,
+  `sku_code` VARCHAR(20) NULL,
+  `colour_hex` CHAR(7) NULL,
+  `position` INT UNSIGNED DEFAULT 0 NOT NULL,
+  `status` ENUM('ACTIVE','INACTIVE','ARCHIVED') DEFAULT 'ACTIVE' NOT NULL,
+  `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `product_attribute_values_public_id_key` (`public_id`),
+  UNIQUE KEY `product_attribute_values_attribute_id_value_key` (`attribute_id`, `value`),
+  UNIQUE KEY `product_attribute_values_attribute_id_sku_code_key` (`attribute_id`, `sku_code`),
+  KEY `product_attribute_values_attribute_id_status_position_idx` (`attribute_id`, `status`, `position`),
+  CONSTRAINT `product_attribute_values_attribute_id_fkey` FOREIGN KEY (`attribute_id`) REFERENCES `product_attributes` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `product_variant_attribute_values` (
+  `id` INT UNSIGNED AUTO_INCREMENT NOT NULL,
+  `variant_id` INT UNSIGNED NOT NULL,
+  `value_id` INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `product_variant_attribute_values_variant_id_value_id_key` (`variant_id`, `value_id`),
+  KEY `product_variant_attribute_values_value_id_idx` (`value_id`),
+  CONSTRAINT `product_variant_attribute_values_variant_id_fkey` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `product_variant_attribute_values_value_id_fkey` FOREIGN KEY (`value_id`) REFERENCES `product_attribute_values` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

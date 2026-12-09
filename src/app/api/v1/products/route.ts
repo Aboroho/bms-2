@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import Decimal from 'decimal.js';
 import { db } from '@/backend/infrastructure/database/client';
+import { Prisma } from '@/generated/prisma/client';
 import { requireUser } from '@/backend/modules/access/application/session';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
+import { attributeCombinationKey, generateAttributeCombinations } from '@/backend/modules/catalog/domain/variants';
 
 const querySchema = z.object({ page: z.coerce.number().int().min(1).default(1), perPage: z.coerce.number().int().refine((n) => [10, 25, 50, 100].includes(n)).default(25), search: z.string().trim().max(100).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED', 'ALL']).default('ACTIVE'), categoryId: z.string().optional(), brandId: z.string().optional(), minPrice: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).optional(), maxPrice: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).optional(), hasDiscountPrice: z.enum(['true', 'false']).transform((value) => value === 'true').optional() }).refine((value) => !value.minPrice || !value.maxPrice || new Decimal(value.minPrice).lte(value.maxPrice));
 const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).transform((n) => n);
-const createSchema = z.object({ sku: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(), categoryId: z.string().min(1), brandId: z.string().optional(), purchaseCost: money.default('0.00'), sellingPrice: money, discountPrice: money.nullable().optional(), imageUrl: z.string().url().max(2048).nullable().optional(), variants: z.array(z.object({ sku: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(180), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional() })).min(1).max(100) }).strict();
+const createSchema = z.object({ sku: z.string().trim().toUpperCase().min(1).max(30).regex(/^[A-Z0-9-]+$/), title: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(), categoryId: z.string().min(1), brandId: z.string().optional(), purchaseCost: money.default('0.00'), sellingPrice: money, discountPrice: money.nullable().optional(), imageUrl: z.string().url().max(2048).nullable().optional(), attributes: z.array(z.object({ attributeId: z.string().min(1), valueIds: z.array(z.string().min(1)).min(1).max(500) }).strict()).max(8).optional(), variants: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1).max(100).regex(/^[A-Z0-9-]+$/), title: z.string().trim().min(1).max(180), attributeValueIds: z.array(z.string().min(1)).max(8).optional(), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional() }).strict()).min(1).max(500) }).strict();
 
 function slugify(title: string) { return title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 190); }
 
@@ -41,6 +43,12 @@ export async function POST(request: Request) {
     const parsed = createSchema.safeParse(await request.json());
     if (!parsed.success) throw new AppError(422, 'VALIDATION_ERROR', 'Check the product details and try again.', parsed.error.flatten().fieldErrors as Record<string, string[]>);
     const input = parsed.data;
+    const selectedAttributes = input.attributes ?? [];
+    let expectedCombinations: string[][];
+    try { expectedCombinations = generateAttributeCombinations(selectedAttributes, 500); } catch (error) { throw new AppError(422, 'INVALID_VARIANT_COMBINATIONS', error instanceof Error ? error.message : 'Invalid variant combinations.'); }
+    const expectedKeys = new Set(expectedCombinations.map(attributeCombinationKey));
+    const submittedKeys = input.variants.map((variant) => attributeCombinationKey(variant.attributeValueIds ?? []));
+    if (submittedKeys.length !== expectedCombinations.length || new Set(submittedKeys).size !== submittedKeys.length || submittedKeys.some((key) => !expectedKeys.has(key))) throw new AppError(422, 'INVALID_VARIANT_COMBINATIONS', 'Submit each generated attribute combination exactly once.');
     if (!user.permissions.includes('costs.view') && (new Decimal(input.purchaseCost).gt(0) || input.variants.some((variant) => variant.purchaseCost && new Decimal(variant.purchaseCost).gt(0)))) throw new AppError(403, 'COST_WRITE_FORBIDDEN', 'Cost fields require costs.view permission.');
     const catalogSkus = [input.sku, ...input.variants.map((variant) => variant.sku)];
     if (new Set(catalogSkus.map((sku) => sku.toLowerCase())).size !== catalogSkus.length) throw new AppError(422, 'DUPLICATE_CATALOG_SKU', 'Product and variant SKUs must be unique.');
@@ -54,6 +62,14 @@ export async function POST(request: Request) {
       if (await tx.product.findFirst({ where: { sku: { in: catalogSkus } } }) || await tx.productVariant.findFirst({ where: { sku: { in: catalogSkus } } })) throw new AppError(409, 'DUPLICATE_CATALOG_SKU', 'Product or variant SKU is already in use.');
       if (input.categoryId) { const category = await tx.category.findUnique({ where: { publicId: input.categoryId } }); if (!category || category.status !== 'ACTIVE') throw new AppError(422, 'INVALID_CATEGORY', 'Choose an active category.'); }
       if (input.brandId) { const brand = await tx.brand.findUnique({ where: { publicId: input.brandId } }); if (!brand || brand.status !== 'ACTIVE') throw new AppError(422, 'INVALID_BRAND', 'Choose an active brand.'); }
+      const valueDatabaseIds = new Map<string, number>();
+      for (const selection of selectedAttributes) {
+        const attribute = await tx.$queryRaw<Array<{ id: number; status: string }>>`SELECT id, status FROM product_attributes WHERE public_id = ${selection.attributeId} FOR UPDATE`;
+        if (!attribute[0] || attribute[0].status !== 'ACTIVE') throw new AppError(422, 'INVALID_ATTRIBUTE', 'Choose active attributes.');
+        const values = await tx.$queryRaw<Array<{ id: number; public_id: string; status: string }>>(Prisma.sql`SELECT id, public_id, status FROM product_attribute_values WHERE attribute_id = ${attribute[0].id} AND public_id IN (${Prisma.join(selection.valueIds)}) FOR UPDATE`);
+        if (values.length !== selection.valueIds.length || values.some((value) => value.status !== 'ACTIVE')) throw new AppError(422, 'INVALID_ATTRIBUTE_VALUE', 'Choose active values belonging to each selected attribute.');
+        for (const value of values) valueDatabaseIds.set(value.public_id, value.id);
+      }
       const record = await tx.product.create({ data: {
         sku: input.sku, title: input.title, slug: slugify(input.title), description: input.description,
         category: input.categoryId ? { connect: { publicId: input.categoryId } } : undefined,
@@ -61,6 +77,9 @@ export async function POST(request: Request) {
         purchaseCost: user.permissions.includes('costs.view') ? input.purchaseCost : '0.00', sellingPrice: input.sellingPrice, discountPrice: input.discountPrice ?? null, imageUrl: input.imageUrl ?? null,
         variants: { create: input.variants.map((variant) => ({ sku: variant.sku, title: variant.title, purchaseCost: user.permissions.includes('costs.view') ? variant.purchaseCost ?? null : null, sellingPrice: variant.sellingPrice ?? null, discountPrice: variant.discountPrice ?? null, lowStockThreshold: variant.lowStockThreshold ?? null, imageUrl: input.imageUrl ?? null })) },
       }, include: { variants: true } });
+      const valuesBySku = new Map(input.variants.map((variant) => [variant.sku, variant.attributeValueIds ?? []]));
+      const assignments = record.variants.flatMap((variant) => (valuesBySku.get(variant.sku) ?? []).map((valueId) => Prisma.sql`(${variant.id}, ${valueDatabaseIds.get(valueId)!})`));
+      if (assignments.length) await tx.$executeRaw(Prisma.sql`INSERT INTO product_variant_attribute_values (variant_id, value_id) VALUES ${Prisma.join(assignments)}`);
       await tx.activityLog.create({ data: { actorId: user.id, action: 'product.created', module: 'catalog', referenceType: 'product', referenceId: record.publicId, requestId, afterJson: { sku: record.sku, title: record.title } } });
       return record;
     });

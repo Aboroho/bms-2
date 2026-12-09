@@ -352,8 +352,50 @@ model ProductVariant {
   reservations   OrderStockReservation[]
   createdAt      DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt      DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  attributeValues ProductVariantAttributeValue[]
   @@index([productId, status])
   @@map("product_variants")
+}
+
+model ProductAttribute {
+  id        Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId  String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  name      String @unique @db.VarChar(80)
+  status    RecordStatus @default(ACTIVE)
+  values    ProductAttributeValue[]
+  createdAt DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  updatedAt DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  @@map("product_attributes")
+}
+
+model ProductAttributeValue {
+  id          Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId    String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  attributeId Int @db.UnsignedInt @map("attribute_id")
+  attribute   ProductAttribute @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  value       String @db.VarChar(80)
+  skuCode     String? @db.VarChar(20) @map("sku_code")
+  colourHex   String? @db.Char(7) @map("colour_hex")
+  position    Int @default(0) @db.UnsignedInt
+  status      RecordStatus @default(ACTIVE)
+  variants    ProductVariantAttributeValue[]
+  createdAt   DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  updatedAt   DateTime @updatedAt @db.DateTime(3) @map("updated_at")
+  @@unique([attributeId, value])
+  @@unique([attributeId, skuCode])
+  @@index([attributeId, status, position])
+  @@map("product_attribute_values")
+}
+
+model ProductVariantAttributeValue {
+  id        Int @id @default(autoincrement()) @db.UnsignedInt
+  variantId Int @db.UnsignedInt @map("variant_id")
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  valueId   Int @db.UnsignedInt @map("value_id")
+  value     ProductAttributeValue @relation(fields: [valueId], references: [id], onDelete: Restrict)
+  @@unique([variantId, valueId])
+  @@index([valueId])
+  @@map("product_variant_attribute_values")
 }
 
 model InventoryBalance {
