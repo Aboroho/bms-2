@@ -58,7 +58,10 @@ export async function createOrder(actor: { id: string; permissions: string[]; as
     const status = input.channel === "IN_STORE" ? "DELIVERED" : shortages.length ? "PRE_ORDER" : "PENDING";
     let customerId = input.customerId;
     if (customerId) {
-      if (!await tx.customer.findUnique({ where: { id: customerId } })) throw notFound();
+      const matchedCustomer = await tx.customer.findUnique({ where: { id: customerId }, select: { id: true, phone: true, alternatePhone: true, active: true } });
+      if (!matchedCustomer) throw notFound();
+      if (!matchedCustomer.active) throw validationError("Archived customers cannot be linked to a new order.");
+      if (customerPhone && matchedCustomer.phone !== customerPhone && matchedCustomer.alternatePhone !== customerPhone) throw validationError("The selected customer does not match the entered phone number.");
     } else if (customerPhone) {
       const customer = await tx.customer.create({ data: { name: input.customerName, phone: customerPhone } });
       customerId = customer.id;
