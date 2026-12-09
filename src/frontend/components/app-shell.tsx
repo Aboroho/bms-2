@@ -21,6 +21,7 @@ const links = [
   { section: 'System' },
   { label: 'Catalog Settings', href: '/settings/catalog', icon: Settings2, permission: 'catalog_settings.manage' },
   { label: 'Business Settings', href: '/settings/business', icon: Settings2, permission: 'settings.manage' },
+  { label: 'Orders & Finance', href: '/settings/orders-finance', icon: Settings2, permission: 'settings.manage' },
   { label: 'Users, Roles & Stores', href: '/admin/users', icon: Settings2, permissions: ['users.manage', 'roles.manage', 'settings.manage'] },
   { label: 'Activity', href: '/activity', icon: Activity, permission: 'activity.view' },
 ] as const;
