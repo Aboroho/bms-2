@@ -293,3 +293,9 @@
 - **Affected area:** Order refund list/create/edit/void APIs and order detail UI.
 - **Decision:** Added refundable-balance summaries, active configured methods/reasons, Dhaka-local refund dates, line eligibility, collected-amount caps, permission-gated override reasons, optimistic order/refund version changes, idempotent mutations, immutable void records, activity entries, and create/void controls in order details. Seed now idempotently adds initial refund methods and reasons.
 - **Reason:** Complete the refund accounting workflow before implementing profit reporting; exchange creation itself remains financially neutral.
+
+## 2026-12-08 — Employee administration
+
+- **Affected area:** `/admin/employees` and `/api/v1/admin/employees`.
+- **Decision:** Added a permission-gated employee directory with search, status filtering, create/edit, optional existing-user linking, and delete controls. The API supports paginated list/detail/create/versioned edit/delete; writes are same-origin, idempotent, and audited. A linked employee record must be unlinked before deletion, and a user cannot be linked to multiple employee records. The UI does not create user accounts; use Users administration for access credentials and permissions.
+- **Reason:** Fill the remaining employee-directory administration workflow while keeping account provisioning separate and secure.
