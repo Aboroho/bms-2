@@ -253,6 +253,7 @@ model User {
   inspectionsPerformed ReturnInspection[]
   exchangeSelectionsCreated ExchangeSelection[] @relation("ExchangeSelectionCreator")
   exchangeLinksCreated ExchangeOrderLink[] @relation("ExchangeLinkCreator")
+  mediaUploads MediaAsset[]
   createdAt      DateTime @default(now()) @db.DateTime(3) @map("created_at")
   updatedAt      DateTime @updatedAt @db.DateTime(3) @map("updated_at")
   @@index([status, roleId])
@@ -396,6 +397,21 @@ model ProductVariantAttributeValue {
   @@unique([variantId, valueId])
   @@index([valueId])
   @@map("product_variant_attribute_values")
+}
+
+model MediaAsset {
+  id           Int @id @default(autoincrement()) @db.UnsignedInt
+  publicId     String @unique @default(cuid()) @db.VarChar(30) @map("public_id")
+  fileName     String @db.VarChar(255) @map("file_name")
+  mimeType     String @db.VarChar(40) @map("mime_type")
+  sizeBytes    Int @db.UnsignedInt @map("size_bytes")
+  sha256       String @db.Char(64)
+  content      Bytes @db.LongBlob
+  uploadedById Int @db.UnsignedInt @map("uploaded_by_id")
+  uploadedBy   User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now()) @db.DateTime(3) @map("created_at")
+  @@index([uploadedById, createdAt])
+  @@map("media_assets")
 }
 
 model InventoryBalance {

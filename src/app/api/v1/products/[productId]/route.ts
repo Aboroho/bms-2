@@ -3,13 +3,15 @@ import { z } from 'zod';
 import Decimal from 'decimal.js';
 import { db } from '@/backend/infrastructure/database/client';
 import { Prisma } from '@/generated/prisma/client';
+import { validateExternalImageUrl } from '@/backend/modules/catalog/domain/media';
 import { requireUser, assertSameOrigin } from '@/backend/modules/access/application/session';
 import { hashRequest } from '@/backend/shared/security/crypto';
 import { AppError, success, toErrorResponse } from '@/backend/shared/http/errors';
 
 type Params = { params: Promise<{ productId: string }> };
 const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/);
-const patchSchema = z.object({ version: z.number().int().positive(), reason: z.string().trim().max(500).nullable().optional(), sku: z.string().trim().toUpperCase().min(1).max(30).regex(/^[A-Z0-9-]+$/).optional(), title: z.string().trim().min(1).max(180).optional(), description: z.string().max(10000).nullable().optional(), categoryId: z.string().min(1).nullable().optional(), brandId: z.string().min(1).nullable().optional(), purchaseCost: money.optional(), sellingPrice: money.optional(), discountPrice: money.nullable().optional(), imageUrl: z.string().url().max(2048).nullable().optional(), variants: z.array(z.object({ id: z.string().min(1), sku: z.string().trim().toUpperCase().min(1).max(100).regex(/^[A-Z0-9-]+$/).optional(), title: z.string().trim().min(1).max(180).optional(), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional(), status: z.enum(['ACTIVE', 'INACTIVE']).optional() }).strict()).max(500).optional() }).strict();
+const imageUrlField = z.string().trim().max(2048).refine((value) => /^\/api\/v1\/media\/[A-Za-z0-9]{30}$/.test(value) || /^https?:\/\//i.test(value));
+const patchSchema = z.object({ version: z.number().int().positive(), reason: z.string().trim().max(500).nullable().optional(), sku: z.string().trim().toUpperCase().min(1).max(30).regex(/^[A-Z0-9-]+$/).optional(), title: z.string().trim().min(1).max(180).optional(), description: z.string().max(10000).nullable().optional(), categoryId: z.string().min(1).nullable().optional(), brandId: z.string().min(1).nullable().optional(), purchaseCost: money.optional(), sellingPrice: money.optional(), discountPrice: money.nullable().optional(), imageUrl: imageUrlField.nullable().optional(), variants: z.array(z.object({ id: z.string().min(1), sku: z.string().trim().toUpperCase().min(1).max(100).regex(/^[A-Z0-9-]+$/).optional(), title: z.string().trim().min(1).max(180).optional(), purchaseCost: money.nullable().optional(), sellingPrice: money.nullable().optional(), discountPrice: money.nullable().optional(), lowStockThreshold: z.number().int().nonnegative().nullable().optional(), status: z.enum(['ACTIVE', 'INACTIVE']).optional() }).strict()).max(500).optional() }).strict();
 function slugify(title: string) { return title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 190); }
 
 export async function GET(_request: Request, { params }: Params) {
@@ -41,6 +43,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const parsed = patchSchema.safeParse(await request.json());
     if (!parsed.success) throw new AppError(422, 'VALIDATION_ERROR', 'Check product and variant fields.', parsed.error.flatten().fieldErrors as Record<string, string[]>);
     const input = parsed.data; const { productId } = await params;
+    if (input.imageUrl && !/^\/api\/v1\/media\/[A-Za-z0-9]{30}$/.test(input.imageUrl)) { try { input.imageUrl = await validateExternalImageUrl(input.imageUrl); } catch (error) { throw new AppError(422, 'INVALID_IMAGE_URL', error instanceof Error ? error.message : 'Image URL is not allowed.'); } }
     if (!user.permissions.includes('costs.view') && (input.purchaseCost !== undefined || input.variants?.some((variant) => variant.purchaseCost !== undefined))) throw new AppError(403, 'COST_WRITE_FORBIDDEN', 'Cost fields require costs.view permission.');
     if (input.discountPrice && input.sellingPrice && new Decimal(input.discountPrice).gte(input.sellingPrice)) throw new AppError(422, 'INVALID_DISCOUNT', 'Discount price must be lower than selling price.');
     if (input.variants && new Set(input.variants.map((variant) => variant.id)).size !== input.variants.length) throw new AppError(422, 'DUPLICATE_VARIANT_UPDATE', 'Each variant may be updated only once.');

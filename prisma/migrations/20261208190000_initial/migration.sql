@@ -891,3 +891,19 @@ CREATE TABLE `product_variant_attribute_values` (
   CONSTRAINT `product_variant_attribute_values_variant_id_fkey` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `product_variant_attribute_values_value_id_fkey` FOREIGN KEY (`value_id`) REFERENCES `product_attribute_values` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `media_assets` (
+  `id` INT UNSIGNED AUTO_INCREMENT NOT NULL,
+  `public_id` VARCHAR(30) NOT NULL,
+  `file_name` VARCHAR(255) NOT NULL,
+  `mime_type` VARCHAR(40) NOT NULL,
+  `size_bytes` INT UNSIGNED NOT NULL,
+  `sha256` CHAR(64) NOT NULL,
+  `content` LONGBLOB NOT NULL,
+  `uploaded_by_id` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `media_assets_public_id_key` (`public_id`),
+  KEY `media_assets_uploaded_by_id_created_at_idx` (`uploaded_by_id`, `created_at`),
+  CONSTRAINT `media_assets_uploaded_by_id_fkey` FOREIGN KEY (`uploaded_by_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

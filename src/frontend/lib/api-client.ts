@@ -4,7 +4,7 @@ export type ApiPage<T> = { data: T; meta: { page: number; perPage: number; total
 async function request<T>(path: string, init: RequestInit = {}): Promise<{ data: T; meta?: ApiPage<T>['meta'] }> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
-  if (init.body) headers.set('Content-Type', 'application/json');
+  if (init.body && !(typeof FormData !== 'undefined' && init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const method = (init.method ?? 'GET').toUpperCase();
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !headers.has('Idempotency-Key')) headers.set('Idempotency-Key', crypto.randomUUID());
   const url = path.startsWith('/api/v1/') ? path : `/api/v1/${path.replace(/^\//, '')}`;
