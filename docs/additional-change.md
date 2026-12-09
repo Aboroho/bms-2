@@ -273,5 +273,5 @@
 ## 2026-12-08 — Normal order creation UI
 
 - **Affected area:** `/orders/new` and Orders workspace navigation.
-- **Decision:** Added a permission-gated order creation form for all supported sales channels, stores, customer snapshots, active variants, quantities, discounts, delivery charge and notes. It posts the full order to the existing server-calculated, idempotent API; in-store orders omit delivery/customer fields and use the server's immediate-sale behavior. Product search loads only when `products.view` is granted.
+- **Decision:** Added a permission-gated order creation form for all supported sales channels, stores, new or saved customers/addresses, active variants, quantities, discounts, delivery charge and notes. It posts the full order to the existing server-calculated, idempotent API; in-store orders omit delivery/customer fields and use the server's immediate-sale behavior. Product search loads only when `products.view` is granted.
 - **Reason:** Close the missing frontend entry point for the implemented order creation domain.
